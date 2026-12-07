@@ -2,6 +2,18 @@
 
 **One-command server, storage, network and Hyper-V cluster test suite for Windows Server.**
 
+## ▶ Run it
+
+Open **PowerShell as Administrator** and paste:
+
+```powershell
+irm https://raw.githubusercontent.com/rohittrimukhe/System-Test/main/SystemTest.ps1 | iex
+```
+
+No internet on the server? Use the **[offline package](https://github.com/rohittrimukhe/System-Test/releases/latest/download/SystemTest-Offline.zip)** – extract to `C:\` and double-click `C:\SystemTest\Start-SystemTest.cmd`.
+
+---
+
 System Test Toolkit is a single PowerShell script for proof-of-concept (PoC), burn-in and acceptance testing of new server hardware. It is built for evaluating servers before a production rollout, for example a Hyper-V failover cluster for a SOC or data-centre workload. It collects complete hardware and configuration details, measures disk and network performance, applies a full CPU + memory + disk load sized automatically to the machine, helps record redundancy (failover) tests, and writes everything to text/CSV files with a summary report and a zip archive.
 
 No installation, no USB drive: run one line in PowerShell and pick an option from the menu.

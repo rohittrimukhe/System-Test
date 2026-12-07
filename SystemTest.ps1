@@ -662,7 +662,7 @@ function Invoke-Collect {
     Compress-Archive -Path (Join-Path $Global:ST_Dir '*') -DestinationPath $zip -Force
     W "   ZIP: $zip" Green
     try { Start-Transcript -Path (Join-Path $Global:ST_Dir '00_transcript.txt') -Append | Out-Null } catch {}
-    try { Start-Process explorer.exe $Global:ST_Root } catch {}
+    if (-not $env:ST_NOMENU) { try { Start-Process explorer.exe $Global:ST_Root } catch {} }
 }
 #endregion
 
@@ -750,4 +750,4 @@ function Start-SystemTest {
 }
 #endregion
 
-Start-SystemTest
+if (-not $env:ST_NOMENU) { Start-SystemTest }
