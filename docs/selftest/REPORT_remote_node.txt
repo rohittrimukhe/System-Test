@@ -1,0 +1,25 @@
+﻿==============================================================================
+  SYSTEM TEST REPORT  -  runnervmadfh8
+  Generated: 12/07/2026 06:41:19   Toolkit v1.2.0
+==============================================================================
+
+[ PLATFORM ]
+  Manufacturer / Model : Microsoft Corporation / Virtual Machine
+  Serial number        : 0000-0000-9794-1791-3759-3837-12
+  BIOS                 : Hyper-V UEFI Release v4.1  (04/22/2026 00:00:00)
+  OS                   : Microsoft Windows Server 2025 Datacenter  build 26100
+  CPU                  : Intel(R) Xeon(R) Platinum 8370C CPU @ 2.80GHz  x 1
+  Cores / Threads      : 2 / 4
+  Memory               : 16 GB  (2 DIMMs)
+  Physical disks       : 2
+     2 x Unspecified, SAS, 0.15 TB
+  Network adapters     :
+     Ethernet 3             Microsoft Hyper-V Network Adapter #3          100 Gbps   Up
+     Ethernet 4             Mellanox ConnectX-5 Virtual Adapter           100 Gbps   Up
+     vEthernet (nat)        Hyper-V Virtual Ethernet Adapter              10 Gbps    Up
+  Devices not OK       : 1
+
+[ STORAGE PATHS ]
+  FC ports: 0   MPIO disks: 0   single-path disks: 0   CSVs: 0
+
+  Detailed files: C:\SystemTest\runnervmadfh8_20261207_0641

@@ -1,14 +1,30 @@
-﻿##### 2026-12-07 06:09:31
+﻿##### 2026-12-07 06:41:06
 
 
-Name                                    : AMD EPYC 9V74 80-Core Processor                
+Name                                    : Intel(R) Xeon(R) Platinum 8370C CPU @ 2.80GHz
 SocketDesignation                       : None
 NumberOfCores                           : 2
 NumberOfLogicalProcessors               : 4
-MaxClockSpeed                           : 2596
-L2CacheSize                             : 2048
-L3CacheSize                             : 32768
-VirtualizationFirmwareEnabled           : True
+MaxClockSpeed                           : 2793
+L2CacheSize                             : 2560
+L3CacheSize                             : 49152
+VirtualizationFirmwareEnabled           : False
+SecondLevelAddressTranslationExtensions : False
+
+
+
+
+##### 2026-12-07 06:41:40
+
+
+Name                                    : Intel(R) Xeon(R) Platinum 8370C CPU @ 2.80GHz
+SocketDesignation                       : None
+NumberOfCores                           : 2
+NumberOfLogicalProcessors               : 4
+MaxClockSpeed                           : 2793
+L2CacheSize                             : 2560
+L3CacheSize                             : 49152
+VirtualizationFirmwareEnabled           : False
 SecondLevelAddressTranslationExtensions : False
 
 
