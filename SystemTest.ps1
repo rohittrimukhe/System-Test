@@ -622,7 +622,7 @@ function New-TestVMs([int]$Count = 0, [int]$MemGB = 0, [string]$Path = '', [swit
     if (-not (IsHyperV)) { W "   Hyper-V is not available on this host" DarkYellow; return }
     Start-STSession
     $cl = IsCluster
-    $nodes = Get-UpNodes
+    $nodes = @(Get-UpNodes)
     $freeGB = [math]::Floor((Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory / 1MB)
     if (-not $Count) { $Count = 2 * $nodes.Count }
     if (-not $MemGB) { $MemGB = [int][math]::Max(1, [math]::Min(16, [math]::Floor(($freeGB * 0.5) / [math]::Max(1, [math]::Ceiling($Count / $nodes.Count))))) }
@@ -668,7 +668,7 @@ function New-TestVMs([int]$Count = 0, [int]$MemGB = 0, [string]$Path = '', [swit
 function Remove-TestVMs([switch]$NoPrompt) {
     if (-not (IsHyperV)) { return }
     Start-STSession
-    $nodes = Get-UpNodes
+    $nodes = @(Get-UpNodes)
     $vms = @(foreach ($n in $nodes) { Get-VM -ComputerName $n -Name 'ST-VM*' -ErrorAction SilentlyContinue })
     if (-not $vms) { W "   No ST-VM* test VMs found" DarkYellow; return }
     W ("   Found: " + (($vms | ForEach-Object { "$($_.Name)@$($_.ComputerName)" }) -join ', '))
@@ -1004,7 +1004,7 @@ function Invoke-StoragePaths([switch]$NoMove) {
     if ($csv) { $csv | Format-Table CSV, Owner, State, 'Free GB', 'Access per node' -AutoSize | Out-Host }
     if ($NoMove -or -not $csv) { return }
     if (-not (YesNo "Time CSV ownership move to the other node and back?" 'N')) { return }
-    $nodes = Get-UpNodes
+    $nodes = @(Get-UpNodes)
     $res = @()
     foreach ($c in @(Get-ClusterSharedVolume)) {
         $orig = $c.OwnerNode.Name; $tgt = $nodes | Where-Object { $_ -ne $orig } | Select-Object -First 1

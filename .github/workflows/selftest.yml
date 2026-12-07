@@ -112,7 +112,7 @@ jobs:
           Invoke-StoragePaths -NoMove
           [void](Connect-Bmc -Address 'http://127.0.0.1:8000' -User 'admin' -Password 'selftest')
           Get-BmcSnapshot -Tag 'idle'
-          Get-Content (Join-Path $Global:ST_Dir '65_bmc_idle.txt') | Select-Object -First 45
+          Get-Content (Join-Path $Global:ST_Dir '65_bmc_idle.txt') | Select-Object -Skip 12 -First 40
           'done' | Set-Content "$PSScriptRoot\feat1.flag"
           New-TestVMs -Count 2 -MemGB 1 -NoPrompt
           Get-VM -Name 'ST-VM*' -ErrorAction SilentlyContinue | Format-Table Name, State, Generation, @{n='MemGB';e={$_.MemoryStartup/1GB}}, Uptime -AutoSize
