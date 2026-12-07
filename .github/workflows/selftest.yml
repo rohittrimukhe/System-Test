@@ -15,8 +15,8 @@ jobs:
       - name: Prepare
         shell: powershell
         run: |
+          if (Test-Path docs\samples) { cmd /c rmdir /s /q docs\samples }
           New-Item -ItemType Directory -Force docs\samples | Out-Null
-          Remove-Item docs\samples\* -Force -ErrorAction SilentlyContinue
           @'
           Add-Type -AssemblyName System.Windows.Forms, System.Drawing
           function Snap([string]$path) {
