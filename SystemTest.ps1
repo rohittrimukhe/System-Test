@@ -59,7 +59,7 @@ function Save([string]$name, [scriptblock]$sb) {
     W "   > $name" Cyan
     $file = Join-Path $Global:ST_Dir "$name.txt"
     try {
-        $out = & $sb 2>&1 | Out-String -Width 4096
+        $out = & { try { & $sb } catch { "ERROR: $($_.Exception.Message)" } } 2>&1 | Out-String -Width 4096
         ("##### {0}`r`n{1}" -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'), $out) | Out-File $file -Append -Encoding utf8
     } catch {
         "ERROR: $($_.Exception.Message)" | Out-File $file -Append -Encoding utf8
@@ -1157,8 +1157,10 @@ function Save-VMDetails([string]$VmName, [string]$VmOwner) {
             "--- Integration services"; Get-VMIntegrationService -VM $v | Format-Table Name, Enabled, PrimaryStatusDescription -AutoSize
             "--- Checkpoints"; Get-VMSnapshot -VM $v | Format-Table Name, CreationTime -AutoSize
         }
-        "--- Cluster group"; Get-ClusterGroup -Name $VmName -ErrorAction SilentlyContinue | Format-List Name, OwnerNode, State, Priority, FailoverThreshold, FailoverPeriod, AutoFailbackType
-        "--- Preferred owners"; Get-ClusterOwnerNode -Group $VmName -ErrorAction SilentlyContinue | Format-List
+        if (Has 'Get-ClusterGroup') {
+            "--- Cluster group"; Get-ClusterGroup -Name $VmName -ErrorAction SilentlyContinue | Format-List Name, OwnerNode, State, Priority, FailoverThreshold, FailoverPeriod, AutoFailbackType
+            "--- Preferred owners"; Get-ClusterOwnerNode -Group $VmName -ErrorAction SilentlyContinue | Format-List
+        } else { "--- Not clustered (no Failover Clustering module on this host)" }
     }
 }
 
