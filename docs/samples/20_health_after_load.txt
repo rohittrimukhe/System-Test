@@ -1,0 +1,21 @@
+﻿##### 2026-12-07 05:13:39
+--- WHEA hardware errors since 12/07/2026 05:11:21
+--- System critical/errors since 12/07/2026 05:11:21
+--- Physical disk health
+
+FriendlyName      SerialNumber HealthStatus OperationalStatus
+------------      ------------ ------------ -----------------
+Msft Virtual Disk              Healthy      OK               
+Msft Virtual Disk              Healthy      OK               
+
+
+--- NIC status
+
+Name            Status LinkSpeed
+----            ------ ---------
+Ethernet 3      Up     50 Gbps  
+vEthernet (nat) Up     10 Gbps  
+Ethernet 4      Up     50 Gbps  
+
+
+

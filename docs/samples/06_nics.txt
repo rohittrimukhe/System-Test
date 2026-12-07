@@ -1,0 +1,78 @@
+﻿##### 2026-12-07 05:07:24
+
+Name            InterfaceDescription                            LinkSpeed MacAddress        Status DriverVersion    DriverDate
+----            --------------------                            --------- ----------        ------ -------------    ----------
+Ethernet 3      Microsoft Hyper-V Network Adapter #3            50 Gbps   00-22-48-C0-00-CF Up     10.0.26100.33822 2006-06-21
+vEthernet (nat) Hyper-V Virtual Ethernet Adapter                10 Gbps   00-15-5D-42-D5-76 Up                                
+Ethernet 4      Mellanox ConnectX-4 Lx Virtual Ethernet Adapter 50 Gbps   00-22-48-C0-00-CF Up     23.4.26054.1     2023-05-03
+
+
+
+Name       Bus Device Function Slot PcieLinkSpeed PcieLinkWidth
+----       --- ------ -------- ---- ------------- -------------
+Ethernet 4   0      2        0      Unknown                    
+
+
+
+Name            InterfaceDescription                            Enabled Operational PFC ETS
+----            --------------------                            ------- ----------- --- ---
+Ethernet 3      Microsoft Hyper-V Network Adapter #3            False   False       NA  NA 
+vEthernet (nat) Hyper-V Virtual Ethernet Adapter                False   False       NA  NA 
+Ethernet 4      Mellanox ConnectX-4 Lx Virtual Ethernet Adapter True    False       NA  NA 
+
+
+
+Name            DisplayValue
+----            ------------
+Ethernet 3      Disabled    
+vEthernet (nat) Disabled    
+Ethernet 4      1514        
+
+
+
+
+ComputerName                          : runnervmadfh8
+InterfaceAlias                        : vEthernet (nat)
+InterfaceIndex                        : 10
+InterfaceDescription                  : Hyper-V Virtual Ethernet Adapter
+NetCompartment.CompartmentId          : 1
+NetCompartment.CompartmentDescription : Default Compartment
+NetAdapter.LinkLayerAddress           : 00-15-5D-42-D5-76
+NetAdapter.Status                     : Up
+IPv6LinkLocalAddress                  : fe80::7281:7bce:b01e:ca75%10
+IPv4Address                           : 172.24.112.1
+IPv6DefaultGateway                    : 
+IPv4DefaultGateway                    : 
+NetIPv6Interface.NlMTU                : 1500
+NetIPv4Interface.NlMTU                : 1500
+NetIPv6Interface.DHCP                 : Enabled
+NetIPv4Interface.DHCP                 : Disabled
+DNSServer                             : fec0:0:0:ffff::1
+                                        fec0:0:0:ffff::2
+                                        fec0:0:0:ffff::3
+
+ComputerName                          : runnervmadfh8
+InterfaceAlias                        : Ethernet 3
+InterfaceIndex                        : 14
+InterfaceDescription                  : Microsoft Hyper-V Network Adapter #3
+NetCompartment.CompartmentId          : 1
+NetCompartment.CompartmentDescription : Default Compartment
+NetAdapter.LinkLayerAddress           : 00-22-48-C0-00-CF
+NetAdapter.Status                     : Up
+NetProfile.Name                       : Network
+NetProfile.NetworkCategory            : Public
+NetProfile.IPv6Connectivity           : NoTraffic
+NetProfile.IPv4Connectivity           : Internet
+IPv6LinkLocalAddress                  : fe80::8376:80cd:25e9:7e33%14
+IPv4Address                           : 10.1.0.100
+IPv6DefaultGateway                    : 
+IPv4DefaultGateway                    : 10.1.0.1
+NetIPv6Interface.NlMTU                : 1500
+NetIPv4Interface.NlMTU                : 1500
+NetIPv6Interface.DHCP                 : Enabled
+NetIPv4Interface.DHCP                 : Enabled
+DNSServer                             : 168.63.129.16
+
+
+
+

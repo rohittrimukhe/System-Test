@@ -1,0 +1,24 @@
+﻿##### 2026-12-07 05:07:20
+
+DeviceId FriendlyName      SerialNumber MediaType   BusType SizeTB FirmwareVersion HealthStatus OperationalStatus
+-------- ------------      ------------ ---------   ------- ------ --------------- ------------ -----------------
+0        Msft Virtual Disk              Unspecified SAS       0.15 1.0             Healthy      OK               
+1        Msft Virtual Disk              Unspecified SAS       0.15 1.0             Healthy      OK               
+
+
+
+Number FriendlyName      BusType PartitionStyle OperationalStatus SizeGB
+------ ------------      ------- -------------- ----------------- ------
+     0 Msft Virtual Disk SAS     GPT            Online               150
+     1 Msft Virtual Disk SAS     MBR            Online               150
+
+
+
+DriveLetter FileSystemLabel   FileSystem HealthStatus SizeGB FreeGB
+----------- ---------------   ---------- ------------ ------ ------
+          D Temporary Storage NTFS       Healthy         150    147
+          C Windows           NTFS       Healthy         150     30
+                              FAT32      Healthy           0      0
+
+
+
