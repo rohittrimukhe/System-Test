@@ -1,11 +1,11 @@
 ﻿==============================================================================
   SYSTEM TEST REPORT  -  runnervmadfh8
-  Generated: 12/07/2026 05:13:42   Toolkit v1.0.0
+  Generated: 12/07/2026 05:23:32   Toolkit v1.0.0
 ==============================================================================
 
 [ PLATFORM ]
   Manufacturer / Model : Microsoft Corporation / Virtual Machine
-  Serial number        : 0000-0014-5830-4338-6125-1405-38
+  Serial number        : 0000-0009-8871-3575-1622-0499-78
   BIOS                 : Hyper-V UEFI Release v4.1  (04/22/2026 00:00:00)
   OS                   : Microsoft Windows Server 2025 Datacenter  build 26100
   CPU                  : AMD EPYC 7763 64-Core Processor  x 1
@@ -20,33 +20,25 @@
   Devices not OK       : 1
 
 [ DISK PERFORMANCE (DiskSpd) ]
-  
   Target  Profile           IOPS  MiB/s AvgLat ms P99 ms
   ------  -------           ----  ----- --------- ------
-  Local_D 4K_RandRead   19192.62  74.97      3.33 20.423
-  Local_D 4K_RandWrite   8840.44  34.53     7.237 11.345
-  Local_D 8K_Rand70R30W  9524.06  74.41     6.718 10.427
-  Local_D 64K_SeqRead    6233.22 389.58    10.296 52.213
-  Local_D 64K_SeqWrite   6229.48 389.34    10.271 36.522
-  
-  
-  
+  Local_D 4K_RandRead   18334.34  71.62     3.485 19.035
+  Local_D 4K_RandWrite   8201.47  32.04     7.801 13.984
+  Local_D 8K_Rand70R30W  9113.97   71.2      7.02 12.718
+  Local_D 64K_SeqRead    6223.38 388.96    10.285 51.592
+  Local_D 64K_SeqWrite   6225.41 389.09    10.278 30.312
 
 [ COMBINED LOAD  -  2 min, 4 CPU threads, 7 GB memory, disk 8K 70/30 ]
-  Host CPU (hypervisor) % : avg 93.5  max 100.0
-  CPU % (root partition)  : avg 93.3  max 100.0
-  CPU performance %       : avg 132.5  min 130.2   (below 100 = clock reduced / throttled)
+  Host CPU (hypervisor) % : avg 95.3  max 100.0
+  CPU % (root partition)  : avg 95.2  max 100.0
+  CPU performance %       : avg 132.6  min 131.8   (below 100 = clock reduced / throttled)
   CPU frequency MHz       : avg 2,445  min 2,445
-  Available memory MB     : avg 7,046  min 6,173
-  Committed memory %      : avg 47.9  max 52.3
+  Available memory MB     : avg 7,032  min 6,108
+  Committed memory %      : avg 48.0  max 52.5
   Disk under load:
-    
     Target     IOPS MiB/s AvgLat ms P99 ms
     ------     ---- ----- --------- ------
-    Local_D 7678.55 59.99     4.162 9.435
-    
-    
-    
+    Local_D 7439.94 58.12     4.294 13.793
   WHEA hardware events during/after load : 0
 
-  Detailed files: C:\SystemTest\runnervmadfh8_20261207_0507
+  Detailed files: C:\SystemTest\runnervmadfh8_20261207_0516
