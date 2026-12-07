@@ -1,10 +1,10 @@
-﻿##### 2026-12-07 05:17:11
+﻿##### 2026-12-07 05:25:29
 
-Name            InterfaceDescription                            LinkSpeed MacAddress        Status DriverVersion    DriverDate
-----            --------------------                            --------- ----------        ------ -------------    ----------
-vEthernet (nat) Hyper-V Virtual Ethernet Adapter                10 Gbps   00-15-5D-60-D8-68 Up                                
-Ethernet 4      Mellanox ConnectX-4 Lx Virtual Ethernet Adapter 50 Gbps   7C-ED-8D-BD-6D-0F Up     23.4.26054.1     2023-05-03
-Ethernet 3      Microsoft Hyper-V Network Adapter #3            50 Gbps   7C-ED-8D-BD-6D-0F Up     10.0.26100.33822 2006-06-21
+Name            InterfaceDescription                 LinkSpeed MacAddress        Status DriverVersion    DriverDate
+----            --------------------                 --------- ----------        ------ -------------    ----------
+Ethernet 3      Microsoft Hyper-V Network Adapter #3 100 Gbps  60-45-BD-C8-44-21 Up     10.0.26100.33822 2006-06-21
+vEthernet (nat) Hyper-V Virtual Ethernet Adapter     10 Gbps   00-15-5D-97-33-93 Up                                
+Ethernet 4      Mellanox ConnectX-5 Virtual Adapter  100 Gbps  60-45-BD-C8-44-21 Up     23.4.26054.1     2023-05-03
 
 
 
@@ -14,19 +14,19 @@ Ethernet 4   0      2        0      Unknown
 
 
 
-Name            InterfaceDescription                            Enabled Operational PFC ETS
-----            --------------------                            ------- ----------- --- ---
-vEthernet (nat) Hyper-V Virtual Ethernet Adapter                False   False       NA  NA 
-Ethernet 4      Mellanox ConnectX-4 Lx Virtual Ethernet Adapter True    False       NA  NA 
-Ethernet 3      Microsoft Hyper-V Network Adapter #3            False   False       NA  NA 
+Name            InterfaceDescription                 Enabled Operational PFC ETS
+----            --------------------                 ------- ----------- --- ---
+Ethernet 3      Microsoft Hyper-V Network Adapter #3 False   False       NA  NA 
+vEthernet (nat) Hyper-V Virtual Ethernet Adapter     False   False       NA  NA 
+Ethernet 4      Mellanox ConnectX-5 Virtual Adapter  True    False       NA  NA 
 
 
 
 Name            DisplayValue
 ----            ------------
+Ethernet 3      Disabled    
 vEthernet (nat) Disabled    
 Ethernet 4      1514        
-Ethernet 3      Disabled    
 
 
 
@@ -37,10 +37,10 @@ InterfaceIndex                        : 11
 InterfaceDescription                  : Hyper-V Virtual Ethernet Adapter
 NetCompartment.CompartmentId          : 1
 NetCompartment.CompartmentDescription : Default Compartment
-NetAdapter.LinkLayerAddress           : 00-15-5D-60-D8-68
+NetAdapter.LinkLayerAddress           : 00-15-5D-97-33-93
 NetAdapter.Status                     : Up
-IPv6LinkLocalAddress                  : fe80::251b:95a3:ffdd:ff8d%11
-IPv4Address                           : 172.27.48.1
+IPv6LinkLocalAddress                  : fe80::e9d4:c8a0:40a2:8dbe%11
+IPv4Address                           : 172.24.48.1
 IPv6DefaultGateway                    : 
 IPv4DefaultGateway                    : 
 NetIPv6Interface.NlMTU                : 1500
@@ -57,14 +57,14 @@ InterfaceIndex                        : 14
 InterfaceDescription                  : Microsoft Hyper-V Network Adapter #3
 NetCompartment.CompartmentId          : 1
 NetCompartment.CompartmentDescription : Default Compartment
-NetAdapter.LinkLayerAddress           : 7C-ED-8D-BD-6D-0F
+NetAdapter.LinkLayerAddress           : 60-45-BD-C8-44-21
 NetAdapter.Status                     : Up
 NetProfile.Name                       : Network
 NetProfile.NetworkCategory            : Public
 NetProfile.IPv6Connectivity           : NoTraffic
 NetProfile.IPv4Connectivity           : Internet
-IPv6LinkLocalAddress                  : fe80::d095:be9d:418b:2867%14
-IPv4Address                           : 10.1.0.8
+IPv6LinkLocalAddress                  : fe80::2b4b:1d6d:4ced:685a%14
+IPv4Address                           : 10.1.0.11
 IPv6DefaultGateway                    : 
 IPv4DefaultGateway                    : 10.1.0.1
 NetIPv6Interface.NlMTU                : 1500

@@ -1,14 +1,14 @@
-﻿##### 2026-12-07 05:17:03
+﻿##### 2026-12-07 05:25:22
 
 
-Name                                    : AMD EPYC 7763 64-Core Processor                
+Name                                    : Intel(R) Xeon(R) Platinum 8370C CPU @ 2.80GHz
 SocketDesignation                       : None
 NumberOfCores                           : 2
 NumberOfLogicalProcessors               : 4
-MaxClockSpeed                           : 2445
-L2CacheSize                             : 1024
-L3CacheSize                             : 32768
-VirtualizationFirmwareEnabled           : True
+MaxClockSpeed                           : 2793
+L2CacheSize                             : 2560
+L3CacheSize                             : 49152
+VirtualizationFirmwareEnabled           : False
 SecondLevelAddressTranslationExtensions : False
 
 

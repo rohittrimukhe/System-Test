@@ -1,44 +1,44 @@
 ﻿==============================================================================
   SYSTEM TEST REPORT  -  runnervmadfh8
-  Generated: 12/07/2026 05:23:32   Toolkit v1.0.0
+  Generated: 12/07/2026 05:31:43   Toolkit v1.0.0
 ==============================================================================
 
 [ PLATFORM ]
   Manufacturer / Model : Microsoft Corporation / Virtual Machine
-  Serial number        : 0000-0009-8871-3575-1622-0499-78
+  Serial number        : 0000-0008-3482-7268-7049-0990-74
   BIOS                 : Hyper-V UEFI Release v4.1  (04/22/2026 00:00:00)
   OS                   : Microsoft Windows Server 2025 Datacenter  build 26100
-  CPU                  : AMD EPYC 7763 64-Core Processor  x 1
+  CPU                  : Intel(R) Xeon(R) Platinum 8370C CPU @ 2.80GHz  x 1
   Cores / Threads      : 2 / 4
   Memory               : 16 GB  (2 DIMMs)
   Physical disks       : 2
      2 x Unspecified, SAS, 0.15 TB
   Network adapters     :
-     Ethernet 3             Microsoft Hyper-V Network Adapter #3          50 Gbps    Up
-     Ethernet 4             Mellanox ConnectX-4 Lx Virtual Ethernet Adapter 50 Gbps    Up
+     Ethernet 3             Microsoft Hyper-V Network Adapter #3          100 Gbps   Up
+     Ethernet 4             Mellanox ConnectX-5 Virtual Adapter           100 Gbps   Up
      vEthernet (nat)        Hyper-V Virtual Ethernet Adapter              10 Gbps    Up
   Devices not OK       : 1
 
 [ DISK PERFORMANCE (DiskSpd) ]
   Target  Profile           IOPS  MiB/s AvgLat ms P99 ms
   ------  -------           ----  ----- --------- ------
-  Local_D 4K_RandRead   18334.34  71.62     3.485 19.035
-  Local_D 4K_RandWrite   8201.47  32.04     7.801 13.984
-  Local_D 8K_Rand70R30W  9113.97   71.2      7.02 12.718
-  Local_D 64K_SeqRead    6223.38 388.96    10.285 51.592
-  Local_D 64K_SeqWrite   6225.41 389.09    10.278 30.312
+  Local_D 4K_RandRead   19386.29  75.73       3.3 26.468
+  Local_D 4K_RandWrite  10417.53  40.69     6.143 13.273
+  Local_D 8K_Rand70R30W 12299.93  96.09     5.182 8.471
+  Local_D 64K_SeqRead    6297.54  393.6    10.156 52.076
+  Local_D 64K_SeqWrite   6206.56 387.91     10.31 31.864
 
-[ COMBINED LOAD  -  2 min, 4 CPU threads, 7 GB memory, disk 8K 70/30 ]
-  Host CPU (hypervisor) % : avg 95.3  max 100.0
-  CPU % (root partition)  : avg 95.2  max 100.0
-  CPU performance %       : avg 132.6  min 131.8   (below 100 = clock reduced / throttled)
-  CPU frequency MHz       : avg 2,445  min 2,445
-  Available memory MB     : avg 7,032  min 6,108
-  Committed memory %      : avg 48.0  max 52.5
+[ COMBINED LOAD  -  2 min, 4 CPU threads, 6 GB memory, disk 8K 70/30 ]
+  Host CPU (hypervisor) % : avg 97.1  max 100.0
+  CPU % (root partition)  : avg 97.0  max 100.0
+  CPU performance %       : avg 125.0  min 124.8   (below 100 = clock reduced / throttled)
+  CPU frequency MHz       : avg 2,793  min 2,793
+  Available memory MB     : avg 7,626  min 7,004
+  Committed memory %      : avg 44.8  max 48.2
   Disk under load:
-    Target     IOPS MiB/s AvgLat ms P99 ms
-    ------     ---- ----- --------- ------
-    Local_D 7439.94 58.12     4.294 13.793
+    Target      IOPS MiB/s AvgLat ms P99 ms
+    ------      ---- ----- --------- ------
+    Local_D 11028.28 86.16     2.888 5.500
   WHEA hardware events during/after load : 0
 
-  Detailed files: C:\SystemTest\runnervmadfh8_20261207_0516
+  Detailed files: C:\SystemTest\runnervmadfh8_20261207_0525
