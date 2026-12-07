@@ -1,44 +1,45 @@
 ﻿==============================================================================
   SYSTEM TEST REPORT  -  runnervmadfh8
-  Generated: 12/07/2026 06:07:03   Toolkit v1.1.0
+  Generated: 12/07/2026 06:15:22   Toolkit v1.1.0
 ==============================================================================
 
 [ PLATFORM ]
   Manufacturer / Model : Microsoft Corporation / Virtual Machine
-  Serial number        : 0000-0007-8103-0600-5169-4224-89
+  Serial number        : 0000-0007-3275-4189-4344-1001-16
   BIOS                 : Hyper-V UEFI Release v4.1  (04/22/2026 00:00:00)
   OS                   : Microsoft Windows Server 2025 Datacenter  build 26100
-  CPU                  : INTEL(R) XEON(R) PLATINUM 8573C  x 1
+  CPU                  : AMD EPYC 9V74 80-Core Processor  x 1
   Cores / Threads      : 2 / 4
   Memory               : 16 GB  (2 DIMMs)
   Physical disks       : 2
-     2 x Unspecified, SAS, 0.15 TB
+     1 x SSD, NVMe, 0.21 TB
+     1 x SSD, NVMe, 0.15 TB
   Network adapters     :
-     Ethernet 3             Microsoft Hyper-V Network Adapter #3          200 Gbps   Up
-     Ethernet 4             Microsoft Azure Network Adapter               200 Gbps   Up
+     Ethernet 3             Microsoft Hyper-V Network Adapter #3          100 Gbps   Up
+     Ethernet 4             Mellanox ConnectX-5 Ex Virtual Adapter        100 Gbps   Up
      vEthernet (nat)        Hyper-V Virtual Ethernet Adapter              10 Gbps    Up
   Devices not OK       : 1
 
 [ DISK PERFORMANCE (DiskSpd) ]
   Target  Profile           IOPS  MiB/s AvgLat ms P99 ms
   ------  -------           ----  ----- --------- ------
-  Local_D 4K_RandRead    19356.7  75.61     3.224 12.664
-  Local_D 4K_RandWrite  19371.52  75.67      2.69 4.875
-  Local_D 8K_Rand70R30W 19378.48 151.39     3.249 6.035
-  Local_D 64K_SeqRead    3890.82 243.18    16.443 19.533
-  Local_D 64K_SeqWrite   3878.89 242.43    16.492 19.624
+  Local_D 4K_RandRead   33794.22 132.01     1.893 1.989
+  Local_D 4K_RandWrite  29879.65 116.72     2.141 2.389
+  Local_D 8K_Rand70R30W 29399.79 229.69     2.176 2.499
+  Local_D 64K_SeqRead    8510.31 531.89      7.51 12.732
+  Local_D 64K_SeqWrite   4259.58 266.22    15.027 17.801
 
 [ COMBINED LOAD  -  2 min, 4 CPU threads, 7 GB memory, disk 8K 70/30 ]
-  Host CPU (hypervisor) % : avg 93.7  max 100.0
-  CPU % (root partition)  : avg 93.5  max 100.0
-  CPU performance %       : avg 134.7  min 134.5   (below 100 = clock reduced / throttled)
-  CPU frequency MHz       : avg 2,300  min 2,300
-  Available memory MB     : avg 7,064  min 6,181
-  Committed memory %      : avg 47.9  max 52.2
+  Host CPU (hypervisor) % : avg 97.2  max 100.0
+  CPU % (root partition)  : avg 96.9  max 100.0
+  CPU performance %       : avg 142.3  min 142.3   (below 100 = clock reduced / throttled)
+  CPU frequency MHz       : avg 2,596  min 2,596
+  Available memory MB     : avg 6,808  min 6,191
+  Committed memory %      : avg 49.3  max 52.4
   Disk under load:
-    Target      IOPS  MiB/s AvgLat ms P99 ms
-    ------      ----  ----- --------- ------
-    Local_D 18190.39 142.11      1.72 8.753
+    Target     IOPS  MiB/s AvgLat ms P99 ms
+    ------     ----  ----- --------- ------
+    Local_D 32802.9 256.27     0.974 1.596
   WHEA hardware events during/after load : 0
 
 [ STORAGE PATHS ]
@@ -47,8 +48,8 @@
 [ BMC / REDFISH  -  http://127.0.0.1:8000 ]
   Tag         PowerW MaxTempC Fans   LogCount LogWarnCrit PSU
   ---         ------ -------- ----   -------- ----------- ---
-  before_load    430       72 6/6 OK        3           1 PSU1: Enabled/OK; PSU2: Enabled/OK
-  after_load     376       64 6/6 OK        3           1 PSU1: Enabled/OK; PSU2: Enabled/OK
-  During load (5 samples): power avg 371 W, max 442 W; highest temperature 69 C
+  before_load    369       70 6/6 OK        3           1 PSU1: Enabled/OK; PSU2: Enabled/OK
+  after_load     382       70 6/6 OK        3           1 PSU1: Enabled/OK; PSU2: Enabled/OK
+  During load (4 samples): power avg 389 W, max 424 W; highest temperature 71 C
 
-  Detailed files: C:\SystemTest\runnervmadfh8_20261207_0600
+  Detailed files: C:\SystemTest\runnervmadfh8_20261207_0609

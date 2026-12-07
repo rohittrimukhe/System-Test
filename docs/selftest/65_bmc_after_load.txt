@@ -1,4 +1,4 @@
-﻿##### 2026-12-07 06:07:00
+﻿##### 2026-12-07 06:15:19
 BMC: http://127.0.0.1:8000  MockBMC Redfish simulator (self test)
 --- System
 
@@ -24,7 +24,7 @@ Health          : OK
 
 
 
---- Power   (consumed now: 376 W)
+--- Power   (consumed now: 382 W)
 
 Name Model     SerialNumber FirmwareVersion PowerCapacityWatts LineInputVoltage LastPowerOutputWatts State   Health
 ---- -----     ------------ --------------- ------------------ ---------------- -------------------- -----   ------
@@ -36,8 +36,8 @@ PSU2 SIM-1600W PSUB2        1.0                           1600              231 
 
 Name       ReadingCelsius UpperThresholdCritical Health
 ----       -------------- ---------------------- ------
-Inlet Temp             25                     42 OK    
-CPU1 Temp              64                     95 OK    
+Inlet Temp             24                     42 OK    
+CPU1 Temp              70                     95 OK    
 CPU2 Temp              54                     95 OK    
 
 
@@ -45,12 +45,12 @@ CPU2 Temp              54                     95 OK
 
 Name Reading ReadingUnits State   Health
 ---- ------- ------------ -----   ------
-Fan1    7642 RPM          Enabled OK    
-Fan2    7087 RPM          Enabled OK    
-Fan3    9027 RPM          Enabled OK    
-Fan4    7943 RPM          Enabled OK    
-Fan5    8396 RPM          Enabled OK    
-Fan6    9049 RPM          Enabled OK    
+Fan1    9334 RPM          Enabled OK    
+Fan2    8846 RPM          Enabled OK    
+Fan3    9407 RPM          Enabled OK    
+Fan4    7176 RPM          Enabled OK    
+Fan5    7487 RPM          Enabled OK    
+Fan6    8790 RPM          Enabled OK    
 
 
 --- Hardware event log: 3 entries (1 warning/critical) - newest 200

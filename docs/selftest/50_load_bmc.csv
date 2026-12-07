@@ -1,6 +1,5 @@
 ﻿Time,PowerW,MaxTempC,InletC,Fans,PSU
-06:04:46,356,69,24,6/6 OK,"PSU1:Enabled/OK; PSU2:Enabled/OK"
-06:05:16,442,66,23,6/6 OK,"PSU1:Enabled/OK; PSU2:Enabled/OK"
-06:05:46,351,57,23,6/6 OK,"PSU1:Enabled/OK; PSU2:Enabled/OK"
-06:06:17,364,59,25,6/6 OK,"PSU1:Enabled/OK; PSU2:Enabled/OK"
-06:06:48,343,63,22,6/6 OK,"PSU1:Enabled/OK; PSU2:Enabled/OK"
+06:13:12,347,63,25,6/6 OK,"PSU1:Enabled/OK; PSU2:Enabled/OK"
+06:13:42,414,71,24,6/6 OK,"PSU1:Enabled/OK; PSU2:Enabled/OK"
+06:14:13,372,63,23,6/6 OK,"PSU1:Enabled/OK; PSU2:Enabled/OK"
+06:14:44,424,70,24,6/6 OK,"PSU1:Enabled/OK; PSU2:Enabled/OK"
