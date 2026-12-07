@@ -28,13 +28,13 @@ jobs:
           }
           '@ | Set-Content snap.ps1
           @'
-          mode con: cols=150 lines=60
+          mode con: cols=125 lines=34
           $env:ST_NOMENU = '1'
           . "$PSScriptRoot\SystemTest.ps1"
           Show-Menu
           '@ | Set-Content menu.ps1
           @'
-          mode con: cols=150 lines=60
+          mode con: cols=125 lines=34
           $env:ST_NOMENU = '1'
           . "$PSScriptRoot\SystemTest.ps1"
           Start-STSession
@@ -47,7 +47,7 @@ jobs:
           $Global:ST_Dir | Set-Content "$PSScriptRoot\done.flag"
           '@ | Set-Content run.ps1
           @'
-          mode con: cols=150 lines=60
+          mode con: cols=125 lines=34
           $env:ST_NOMENU = '1'
           . "$PSScriptRoot\SystemTest.ps1"
           Invoke-Redundancy
@@ -76,7 +76,7 @@ jobs:
           $i = 0
           while (-not (Test-Path done.flag) -and $i -lt 300) {
               Start-Sleep 5; $i++
-              if ($i % 6 -eq 0) { Snap ("shots\run_{0:D3}.png" -f $i) }
+              if ($i % 3 -eq 0) { Snap ("shots\run_{0:D3}.png" -f $i) }
               if ($i -eq 1) { New-Item -ItemType Directory -Force shots | Out-Null }
           }
           Start-Sleep 3; Snap "docs\samples\06_report.png"

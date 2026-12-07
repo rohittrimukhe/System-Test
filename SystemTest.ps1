@@ -309,8 +309,8 @@ function Invoke-DiskPerf([int]$Seconds = 60) {
         @{ N = '4K_RandRead';   A = "-r -w0   -b4K  -t$t -o32" },
         @{ N = '4K_RandWrite';  A = "-r -w100 -b4K  -t$t -o32" },
         @{ N = '8K_Rand70R30W'; A = "-r -w30  -b8K  -t$t -o32" },
-        @{ N = '64K_SeqRead';   A = "-w0   -b64K -t4 -o16" },
-        @{ N = '64K_SeqWrite';  A = "-w100 -b64K -t4 -o16" }
+        @{ N = '64K_SeqRead';   A = "-si -w0   -b64K -t4 -o16" },
+        @{ N = '64K_SeqWrite';  A = "-si -w100 -b64K -t4 -o16" }
     )
     $res = @()
     foreach ($tg in $sz.Targets) {
@@ -618,7 +618,7 @@ function Write-Report {
         foreach ($n in Get-ClusterNode) { $r.Add("     Node $($n.Name) : $($n.State)") }
         $r.Add("  CSVs                 : $(@(Get-ClusterSharedVolume -ErrorAction SilentlyContinue).Count)    VMs: $(@(Get-ClusterGroup | Where-Object GroupType -eq 'VirtualMachine').Count)")
     }
-    if ($Global:ST_DiskResults) { $r.Add(''); $r.Add('[ DISK PERFORMANCE (DiskSpd) ]'); ($Global:ST_DiskResults | Format-Table -AutoSize | Out-String -Width 200).Split("`n") | ForEach-Object { $r.Add('  ' + $_.TrimEnd()) } }
+    if ($Global:ST_DiskResults) { $r.Add(''); $r.Add('[ DISK PERFORMANCE (DiskSpd) ]'); ($Global:ST_DiskResults | Format-Table -AutoSize | Out-String -Width 200).Split("`n") | Where-Object { $_.Trim() } | ForEach-Object { $r.Add('  ' + $_.TrimEnd()) } }
     if ($Global:ST_LoadSummary) {
         $s = $Global:ST_LoadSummary; $li = $Global:ST_LoadInfo
         $r.Add(''); $r.Add("[ COMBINED LOAD  -  $($li.Minutes) min, $($li.CpuThreads) CPU threads, $($li.MemGB) GB memory, disk 8K 70/30 ]")
@@ -634,11 +634,11 @@ function Write-Report {
         if ($fr) { $r.Add(("  CPU frequency MHz       : avg {0:N0}  min {1:N0}" -f $fr.Avg, $fr.Min)) }
         if ($am) { $r.Add(("  Available memory MB     : avg {0:N0}  min {1:N0}" -f $am.Avg, $am.Min)) }
         if ($cm) { $r.Add(("  Committed memory %      : avg {0:N1}  max {1:N1}" -f $cm.Avg, $cm.Max)) }
-        if ($Global:ST_LoadDisk) { $r.Add('  Disk under load:'); ($Global:ST_LoadDisk | Format-Table -AutoSize | Out-String -Width 200).Split("`n") | ForEach-Object { $r.Add('    ' + $_.TrimEnd()) } }
+        if ($Global:ST_LoadDisk) { $r.Add('  Disk under load:'); ($Global:ST_LoadDisk | Format-Table -AutoSize | Out-String -Width 200).Split("`n") | Where-Object { $_.Trim() } | ForEach-Object { $r.Add('    ' + $_.TrimEnd()) } }
         $wh = @(Get-WinEvent -FilterHashtable @{ LogName = 'System'; ProviderName = 'Microsoft-Windows-WHEA-Logger'; StartTime = $li.Start } -ErrorAction SilentlyContinue)
         $r.Add("  WHEA hardware events during/after load : $($wh.Count)")
     }
-    if ($Global:ST_LMResults) { $r.Add(''); $r.Add('[ LIVE MIGRATION ]'); ($Global:ST_LMResults | Format-Table -AutoSize | Out-String -Width 200).Split("`n") | ForEach-Object { $r.Add('  ' + $_.TrimEnd()) } }
+    if ($Global:ST_LMResults) { $r.Add(''); $r.Add('[ LIVE MIGRATION ]'); ($Global:ST_LMResults | Format-Table -AutoSize | Out-String -Width 200).Split("`n") | Where-Object { $_.Trim() } | ForEach-Object { $r.Add('  ' + $_.TrimEnd()) } }
     $red = Get-ChildItem $Global:ST_Dir -Filter '60_RED_*.txt' -ErrorAction SilentlyContinue
     if ($red) { $r.Add(''); $r.Add('[ REDUNDANCY TESTS CAPTURED ]'); Get-Content (Join-Path $Global:ST_Dir '00_timeline.txt') | Where-Object { $_ -match ' RED ' } | ForEach-Object { $r.Add('  ' + $_) } }
     $r.Add(''); $r.Add("  Detailed files: $Global:ST_Dir")
