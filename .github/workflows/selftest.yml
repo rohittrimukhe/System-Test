@@ -57,14 +57,14 @@ jobs:
         shell: powershell
         run: |
           . .\snap.ps1
-          $p = Start-Process powershell.exe -ArgumentList "-NoProfile -ExecutionPolicy Bypass -NoExit -File `"$PWD\menu.ps1`"" -PassThru
+          $p = Start-Process conhost.exe -ArgumentList "powershell.exe -NoProfile -ExecutionPolicy Bypass -NoExit -File `"$PWD\menu.ps1`"" -PassThru
           Start-Sleep 8; Snap "docs\samples\01_menu.png"; Stop-Process $p -Force
 
       - name: Screenshot - redundancy helper
         shell: powershell
         run: |
           . .\snap.ps1
-          $p = Start-Process powershell.exe -ArgumentList "-NoProfile -ExecutionPolicy Bypass -NoExit -File `"$PWD\red.ps1`"" -PassThru
+          $p = Start-Process conhost.exe -ArgumentList "powershell.exe -NoProfile -ExecutionPolicy Bypass -NoExit -File `"$PWD\red.ps1`"" -PassThru
           Start-Sleep 8; Snap "docs\samples\07_redundancy_helper.png"; Stop-Process $p -Force
 
       - name: Run test sequence with screenshots
@@ -72,7 +72,7 @@ jobs:
         timeout-minutes: 30
         run: |
           . .\snap.ps1
-          $p = Start-Process powershell.exe -ArgumentList "-NoProfile -ExecutionPolicy Bypass -NoExit -File `"$PWD\run.ps1`"" -PassThru
+          $p = Start-Process conhost.exe -ArgumentList "powershell.exe -NoProfile -ExecutionPolicy Bypass -NoExit -File `"$PWD\run.ps1`"" -PassThru
           $i = 0
           while (-not (Test-Path done.flag) -and $i -lt 300) {
               Start-Sleep 5; $i++
