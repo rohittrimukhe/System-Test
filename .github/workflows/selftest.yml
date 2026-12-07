@@ -15,8 +15,8 @@ jobs:
       - name: Prepare
         shell: powershell
         run: |
-          if (Test-Path docs\samples) { cmd /c rmdir /s /q docs\samples }
-          New-Item -ItemType Directory -Force docs\samples | Out-Null
+          if (Test-Path docs\selftest) { cmd /c rmdir /s /q docs\selftest }
+          New-Item -ItemType Directory -Force docs\selftest | Out-Null
           @'
           Add-Type -AssemblyName System.Windows.Forms, System.Drawing
           function Snap([string]$path) {
@@ -58,14 +58,14 @@ jobs:
         run: |
           . .\snap.ps1
           $p = Start-Process conhost.exe -ArgumentList "powershell.exe -NoProfile -ExecutionPolicy Bypass -NoExit -File `"$PWD\menu.ps1`"" -PassThru
-          Start-Sleep 8; Snap "docs\samples\01_menu.png"; Stop-Process $p -Force
+          Start-Sleep 8; Snap "docs\selftest\01_menu.png"; Stop-Process $p -Force
 
       - name: Screenshot - redundancy helper
         shell: powershell
         run: |
           . .\snap.ps1
           $p = Start-Process conhost.exe -ArgumentList "powershell.exe -NoProfile -ExecutionPolicy Bypass -NoExit -File `"$PWD\red.ps1`"" -PassThru
-          Start-Sleep 8; Snap "docs\samples\07_redundancy_helper.png"; Stop-Process $p -Force
+          Start-Sleep 8; Snap "docs\selftest\07_redundancy_helper.png"; Stop-Process $p -Force
 
       - name: Run test sequence with screenshots
         shell: powershell
@@ -79,7 +79,7 @@ jobs:
               if ($i % 3 -eq 0) { Snap ("shots\run_{0:D3}.png" -f $i) }
               if ($i -eq 1) { New-Item -ItemType Directory -Force shots | Out-Null }
           }
-          Start-Sleep 3; Snap "docs\samples\06_report.png"
+          Start-Sleep 3; Snap "docs\selftest\06_report.png"
           Stop-Process $p -Force -ErrorAction SilentlyContinue
           if (-not (Test-Path done.flag)) { throw "Test sequence did not finish" }
           $dir = (Get-Content done.flag).Trim()
@@ -87,20 +87,20 @@ jobs:
           # keep a few representative screenshots
           $shots = Get-ChildItem shots -Filter *.png | Sort-Object Name
           $pick = @{ '02_inventory.png' = 0; '03_disk_performance.png' = [int]($shots.Count * 0.35); '04_tools_and_load_sizing.png' = [int]($shots.Count * 0.6); '05_load_live_view.png' = [int]($shots.Count * 0.8) }
-          foreach ($k in $pick.Keys) { if ($shots.Count) { Copy-Item $shots[[math]::Min($pick[$k], $shots.Count - 1)].FullName "docs\samples\$k" } }
-          New-Item -ItemType Directory -Force docs\samples\allshots | Out-Null
-          Copy-Item shots\*.png docs\samples\allshots\
+          foreach ($k in $pick.Keys) { if ($shots.Count) { Copy-Item $shots[[math]::Min($pick[$k], $shots.Count - 1)].FullName "docs\selftest\$k" } }
+          New-Item -ItemType Directory -Force docs\selftest\allshots | Out-Null
+          Copy-Item shots\*.png docs\selftest\allshots\
           # sample text outputs
           foreach ($f in 'REPORT_*.txt', '30_diskspd_SUMMARY.txt', 'perf_summary_*.txt', '03_cpu.txt', '05_disks.txt', '06_nics.txt', '20_health_after_load.txt', '00_timeline.txt', '50_load_worker.txt', '50_load_live.csv') {
-              Get-ChildItem $dir -Filter $f -ErrorAction SilentlyContinue | Copy-Item -Destination docs\samples\
+              Get-ChildItem $dir -Filter $f -ErrorAction SilentlyContinue | Copy-Item -Destination docs\selftest\
           }
-          Copy-Item "$dir.zip" docs\samples\sample_output.zip
+          Copy-Item "$dir.zip" docs\selftest\sample_output.zip
 
       - name: Commit samples
         shell: powershell
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add docs/samples
+          git add docs/selftest
           git commit -m "Self test samples from Windows Server runner"
           git push

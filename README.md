@@ -14,6 +14,38 @@ No internet on the server? Use the **[offline package](https://github.com/rohitt
 
 ---
 
+## Screenshots
+
+Captured from a real run on Windows Server 2025 Datacenter (sample outputs in [`docs/samples`](docs/samples)).
+
+**Main menu**
+
+![Main menu](docs/samples/01_menu.png)
+
+**Tools download and inventory**
+
+![Tools and inventory](docs/samples/02_tools_and_inventory.png)
+
+**Disk performance (DiskSpd) and auto-sized load**
+
+![Disk performance](docs/samples/03_disk_performance.png)
+
+**Combined CPU + memory + disk load – live view**
+
+![Combined load live view](docs/samples/04_combined_load_live.png)
+
+**Summary report**
+
+![Report](docs/samples/05_report.png)
+
+**Redundancy test helper**
+
+![Redundancy helper](docs/samples/06_redundancy_helper.png)
+
+Sample files: [REPORT_sample.txt](docs/samples/REPORT_sample.txt) · [DiskSpd summary](docs/samples/30_diskspd_SUMMARY.txt) · [Perf counter summary](docs/samples/perf_summary_perf_load_000001.txt) · [Full output zip](docs/samples/sample_output.zip)
+
+---
+
 System Test Toolkit is a single PowerShell script for proof-of-concept (PoC), burn-in and acceptance testing of new server hardware. It is built for evaluating servers before a production rollout, for example a Hyper-V failover cluster for a SOC or data-centre workload. It collects complete hardware and configuration details, measures disk and network performance, applies a full CPU + memory + disk load sized automatically to the machine, helps record redundancy (failover) tests, and writes everything to text/CSV files with a summary report and a zip archive.
 
 No installation, no USB drive: run one line in PowerShell and pick an option from the menu.
