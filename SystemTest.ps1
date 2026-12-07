@@ -11,7 +11,7 @@
     License: MIT
 #>
 
-$Global:ST_Version = '1.0.0'
+$Global:ST_Version = '1.1.0'
 $Global:ST_Url     = 'https://raw.githubusercontent.com/rohittrimukhe/System-Test/main/SystemTest.ps1'
 $Global:ST_Root    = 'C:\SystemTest'
 $Global:ST_Tools   = 'C:\SystemTest\tools'
@@ -428,6 +428,8 @@ function Invoke-Load([int]$Minutes = 30, [switch]$NoPrompt) {
     $end = $t0.AddSeconds($sec)
     $live = Join-Path $Global:ST_Dir '50_load_live.csv'
     'Time,HostCPU%,AvailMB,CPUPerf%' | Out-File $live -Encoding utf8
+    $bmcCsv = Join-Path $Global:ST_Dir '50_load_bmc.csv'; $bmcS = @(); $n = 0
+    if ($Global:ST_Bmc) { 'Time,PowerW,MaxTempC,InletC,Fans,PSU' | Out-File $bmcCsv -Encoding utf8 }
     W "   Running... (Ctrl+C stops the view only; load ends by itself at $($end.ToString('HH:mm:ss')))" DarkGray
     while ((Get-Date) -lt $end.AddSeconds(5)) {
         try {
@@ -437,6 +439,10 @@ function Invoke-Load([int]$Minutes = 30, [switch]$NoPrompt) {
             $left = [math]::Max(0, [int]($end - (Get-Date)).TotalSeconds)
             Write-Host ("`r   CPU {0,6}%   Free {1,8} MB   CPU-Perf {2,6}%   remaining {3,5}s " -f $c, $m, $pf, $left) -NoNewline -ForegroundColor Green
         } catch {}
+        if ($Global:ST_Bmc -and ($n++ % 3 -eq 0)) {
+            $b = Get-BmcSensors; $bmcS += $b
+            '{0},{1},{2},{3},{4},"{5}"' -f $b.Time, $b.PowerW, $b.MaxTempC, $b.InletC, $b.Fans, $b.PSU | Add-Content $bmcCsv
+        }
         if ($worker.HasExited -and ($dproc | Where-Object { -not $_.HasExited }).Count -eq 0) { break }
         Start-Sleep -Seconds 9
     }
@@ -448,6 +454,17 @@ function Invoke-Load([int]$Minutes = 30, [switch]$NoPrompt) {
     $sum = Stop-Perf
     $Global:ST_LoadSummary = $sum
     $Global:ST_LoadInfo = [pscustomobject]@{ Start = $t0; Minutes = $Minutes; CpuThreads = $cpu; MemGB = $mem }
+    $Global:ST_LoadBmc = $null
+    $pwv = @($bmcS | Where-Object { $null -ne $_.PowerW } | ForEach-Object { [double]$_.PowerW })
+    $tpv = @($bmcS | Where-Object { $null -ne $_.MaxTempC } | ForEach-Object { [double]$_.MaxTempC })
+    if ($pwv.Count -or $tpv.Count) {
+        $Global:ST_LoadBmc = [pscustomobject]@{
+            Samples = $bmcS.Count
+            PowerAvg = $(if ($pwv.Count) { [math]::Round(($pwv | Measure-Object -Average).Average) } else { $null })
+            PowerMax = $(if ($pwv.Count) { ($pwv | Measure-Object -Maximum).Maximum } else { $null })
+            TempMax  = $(if ($tpv.Count) { ($tpv | Measure-Object -Maximum).Maximum } else { $null })
+        }
+    }
     $Global:ST_LoadDisk = @()
     foreach ($tg in $sz.Targets) {
         $f = Join-Path $Global:ST_Dir ("50_load_diskspd_{0}.txt" -f $tg.Name)
@@ -519,6 +536,7 @@ function Invoke-Redundancy {
         $obs = Read-Host "   Quick observation (optional, e.g. 0 ping loss, BMC alert seen)"
         Mark "RED $id END - $obs"
         Save-State $id $t0
+        if ($Global:ST_Bmc) { Get-BmcSnapshot -Tag "RED_$id" }
         W "   Saved 60_RED_$id.txt" Green
     }
 }
@@ -586,6 +604,424 @@ function Invoke-Migration {
 }
 #endregion
 
+#region ---------- A. Test VMs (disk-less, for migration / failover) ----------
+function Get-UpNodes {
+    if (IsCluster) { return @(Get-ClusterNode | Where-Object { $_.State -eq 'Up' } | ForEach-Object { $_.Name }) }
+    return @($env:COMPUTERNAME)
+}
+
+function Get-DefaultVmPath {
+    $csv = Get-ChildItem 'C:\ClusterStorage' -Directory -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($csv) { return (Join-Path $csv.FullName 'ST-TestVMs') }
+    $v = Get-Volume | Where-Object { $_.DriveType -eq 'Fixed' -and $_.DriveLetter -and $_.DriveLetter -ne 'C' -and $_.SizeRemaining -gt 20GB } | Sort-Object SizeRemaining -Descending | Select-Object -First 1
+    if ($v) { return "$($v.DriveLetter):\ST-TestVMs" }
+    return 'C:\ST-TestVMs'
+}
+
+function New-TestVMs([int]$Count = 0, [int]$MemGB = 0, [string]$Path = '', [switch]$NoPrompt) {
+    if (-not (IsHyperV)) { W "   Hyper-V is not available on this host" DarkYellow; return }
+    Start-STSession
+    $cl = IsCluster
+    $nodes = Get-UpNodes
+    $freeGB = [math]::Floor((Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory / 1MB)
+    if (-not $Count) { $Count = 2 * $nodes.Count }
+    if (-not $MemGB) { $MemGB = [int][math]::Max(1, [math]::Min(16, [math]::Floor(($freeGB * 0.5) / [math]::Max(1, [math]::Ceiling($Count / $nodes.Count))))) }
+    if (-not $Path) { $Path = Get-DefaultVmPath }
+    W "`n[ Create test VMs ]" Yellow
+    W "   Disk-less Generation 2 VMs with static memory - no OS, ISO or VHD needed." DarkGray
+    W "   They run at the firmware screen: enough for live migration and failover timing (they do not answer ping)." DarkGray
+    if (-not $NoPrompt) {
+        $Count = AskInt "Number of test VMs (spread across $($nodes.Count) node(s))" $Count
+        $MemGB = AskInt "Static memory per VM (GB)" $MemGB
+        $Path  = Ask "VM storage path$(if ($cl) { ' (use a CSV so the VMs can be clustered)' })" $Path
+    }
+    $clusterIt = $cl -and ($Path -like 'C:\ClusterStorage\*')
+    if ($cl -and -not $clusterIt) { W "   Path is not a CSV - VMs will be created but NOT clustered" DarkYellow }
+    New-Item -ItemType Directory -Force -Path $Path | Out-Null
+    Mark "TestVMs CREATE count=$Count mem=${MemGB}GB path=$Path"
+    $made = @()
+    for ($i = 1; $i -le $Count; $i++) {
+        $name = 'ST-VM{0:D2}' -f $i
+        $node = $nodes[($i - 1) % $nodes.Count]
+        try {
+            if (Get-VM -Name $name -ComputerName $node -ErrorAction SilentlyContinue) { W "   $name already exists on $node - skipped" DarkYellow; continue }
+            $vm = New-VM -Name $name -ComputerName $node -Generation 2 -MemoryStartupBytes ([int64]$MemGB * 1GB) -Path $Path -NoVHD -ErrorAction Stop
+            Set-VMMemory -VM $vm -DynamicMemoryEnabled $false -ErrorAction SilentlyContinue
+            Set-VMProcessor -VM $vm -Count 2 -ErrorAction SilentlyContinue
+            $sw = Get-VMSwitch -ComputerName $node -ErrorAction SilentlyContinue | Where-Object { $_.SwitchType -eq 'External' } | Select-Object -First 1
+            if (-not $sw) { $sw = Get-VMSwitch -ComputerName $node -ErrorAction SilentlyContinue | Select-Object -First 1 }
+            if ($sw) { Connect-VMNetworkAdapter -VMName $name -ComputerName $node -SwitchName $sw.Name -ErrorAction SilentlyContinue }
+            if ($clusterIt) {
+                Add-ClusterVirtualMachineRole -VMName $name -Name $name -ErrorAction Stop | Out-Null
+                Start-ClusterGroup -Name $name -ErrorAction Stop | Out-Null
+            } else {
+                Start-VM -Name $name -ComputerName $node -ErrorAction Stop
+            }
+            $made += [pscustomobject]@{ VM = $name; Node = $node; MemoryGB = $MemGB; vCPU = 2; Clustered = $clusterIt; Switch = $(if ($sw) { $sw.Name } else { '-' }) }
+            W ("   {0} created on {1} ({2} GB){3}" -f $name, $node, $MemGB, $(if ($clusterIt) { ' + clustered' } else { '' })) Green
+        } catch { W "   $name on ${node}: $($_.Exception.Message)" Red }
+    }
+    $Global:ST_TestVMs = $made
+    Save '55_test_vms' { $made | Format-Table -AutoSize; Get-VM -ComputerName $nodes -Name 'ST-VM*' -ErrorAction SilentlyContinue | Format-Table Name, ComputerName, State, @{n = 'MemGB'; e = { $_.MemoryAssigned / 1GB } }, Uptime -AutoSize }
+}
+
+function Remove-TestVMs([switch]$NoPrompt) {
+    if (-not (IsHyperV)) { return }
+    Start-STSession
+    $nodes = Get-UpNodes
+    $vms = @(foreach ($n in $nodes) { Get-VM -ComputerName $n -Name 'ST-VM*' -ErrorAction SilentlyContinue })
+    if (-not $vms) { W "   No ST-VM* test VMs found" DarkYellow; return }
+    W ("   Found: " + (($vms | ForEach-Object { "$($_.Name)@$($_.ComputerName)" }) -join ', '))
+    if (-not $NoPrompt -and -not (YesNo "Remove these test VMs and their folders?" 'N')) { return }
+    foreach ($v in $vms) {
+        try {
+            if (IsCluster) {
+                if (Get-ClusterGroup -Name $v.Name -ErrorAction SilentlyContinue) {
+                    Stop-ClusterGroup -Name $v.Name -ErrorAction SilentlyContinue | Out-Null
+                    Remove-ClusterGroup -Name $v.Name -RemoveResources -Force -ErrorAction SilentlyContinue
+                }
+            }
+            Stop-VM -VM $v -TurnOff -Force -ErrorAction SilentlyContinue
+            $p = $v.Path
+            Remove-VM -VM $v -Force -ErrorAction Stop
+            if ($p -and (Split-Path $p -Leaf) -like 'ST-VM*') { Remove-Item $p -Recurse -Force -ErrorAction SilentlyContinue }
+            W "   removed $($v.Name)" Green
+        } catch { W "   $($v.Name): $($_.Exception.Message)" Red }
+    }
+    Mark 'TestVMs REMOVED'
+}
+
+function Invoke-TestVMMenu {
+    W "`n[ Test VMs ]" Yellow
+    W "    1. Create test VMs"
+    W "    2. Remove test VMs (ST-VM*)"
+    $c = Read-Host "   Select"
+    if ($c -eq '1') { New-TestVMs } elseif ($c -eq '2') { Remove-TestVMs }
+}
+#endregion
+
+#region ---------- F. Failover timing monitor ----------
+function Invoke-FailoverMonitor([int]$TimeoutMin = 20) {
+    if (-not (IsCluster)) { W "   No cluster on this node" DarkYellow; return }
+    Start-STSession
+    W "`n[ Failover timing monitor ]" Yellow
+    W "   Run this on the node that STAYS UP. Cluster state is polled every second." DarkGray
+    $label = (Ask "Test label (e.g. NODE-OFF_Node1)" 'NODE-FAILOVER') -replace '[^\w\-]', '_'
+    $groups = @(Get-ClusterGroup | Where-Object { $_.GroupType -eq 'VirtualMachine' })
+    if (-not $groups) { W "   No clustered VMs found - create test VMs first (option A)" DarkYellow; return }
+    $st = @{}
+    foreach ($g in $groups) { $st[$g.Name] = @{ VM = $g.Name; From = $g.OwnerNode.Name; To = $null; Down = $null; Up = $null; Last = [string]$g.State } }
+    $nodeState = @{}; foreach ($n in Get-ClusterNode) { $nodeState[$n.Name] = [string]$n.State }
+    $log = Join-Path $Global:ST_Dir "62_failover_$label.csv"
+    'Time,Object,Name,State,Owner' | Out-File $log -Encoding utf8
+    W ("   Baseline: " + (($groups | ForEach-Object { "$($_.Name)@$($_.OwnerNode.Name)" }) -join ', '))
+    W "   >>> Monitoring started. Press SPACE at the exact moment you pull power / cables, Q to stop." Yellow
+    $t0 = Get-Date; $actionAt = $null; Mark "FAILOVER $label START"
+    $anyDown = $false; $allBackAt = $null; $nodeEvents = @()
+    while (((Get-Date) - $t0).TotalMinutes -lt $TimeoutMin) {
+        $now = Get-Date; $ts = $now.ToString('HH:mm:ss.fff')
+        try {
+            foreach ($n in (Get-ClusterNode -ErrorAction Stop)) {
+                $s = [string]$n.State
+                if ($nodeState[$n.Name] -ne $s) {
+                    "$ts,Node,$($n.Name),$s," | Add-Content $log
+                    $nodeEvents += [pscustomobject]@{ Time = $ts; Node = $n.Name; State = $s }
+                    W "   $ts  node $($n.Name) -> $s" Magenta
+                    $nodeState[$n.Name] = $s
+                }
+            }
+            foreach ($g in (Get-ClusterGroup -ErrorAction Stop | Where-Object { $_.GroupType -eq 'VirtualMachine' })) {
+                if (-not $st.ContainsKey($g.Name)) { continue }
+                $r = $st[$g.Name]; $s = [string]$g.State; $o = $g.OwnerNode.Name
+                if ($s -ne $r.Last) {
+                    "$ts,VM,$($g.Name),$s,$o" | Add-Content $log
+                    W "   $ts  $($g.Name) -> $s on $o" Cyan
+                    if ($s -ne 'Online' -and -not $r.Down) { $r.Down = $now; $anyDown = $true }
+                    if ($s -eq 'Online' -and $r.Down -and -not $r.Up) { $r.Up = $now; $r.To = $o }
+                    $r.Last = $s
+                } elseif ($s -eq 'Online' -and $o -ne $r.From -and -not $r.To) {
+                    $r.To = $o; if (-not $r.Down) { $r.Down = $now; $r.Up = $now }; $anyDown = $true
+                    "$ts,VM,$($g.Name),Moved,$o" | Add-Content $log
+                    W "   $ts  $($g.Name) moved to $o (live)" Cyan
+                }
+            }
+        } catch { "$ts,Error,,$($_.Exception.Message -replace ',', ';')," | Add-Content $log }
+        if ($anyDown) {
+            $pending = @($st.Values | Where-Object { $_.Down -and -not $_.Up })
+            if ($pending.Count -eq 0) {
+                if (-not $allBackAt) { $allBackAt = $now; W "   All affected VMs are Online again - watching 30 s more" Green }
+                elseif (($now - $allBackAt).TotalSeconds -ge 30) { break }
+            } else { $allBackAt = $null }
+        }
+        if ([Console]::KeyAvailable) {
+            $k = [Console]::ReadKey($true)
+            if ($k.Key -eq 'Q') { break }
+            if ($k.Key -eq 'Spacebar' -and -not $actionAt) { $actionAt = Get-Date; Mark "FAILOVER $label ACTION"; W "   $($actionAt.ToString('HH:mm:ss.fff'))  ACTION marked" Yellow }
+        }
+        Start-Sleep -Milliseconds 1000
+    }
+    Mark "FAILOVER $label END"
+    $res = @(foreach ($r in $st.Values) {
+        [pscustomobject]@{
+            VM                       = $r.VM
+            From                     = $r.From
+            To                       = $(if ($r.To) { $r.To } else { $r.From })
+            'Down (cluster)'         = $(if ($r.Down) { $r.Down.ToString('HH:mm:ss') } else { '-' })
+            'Online again'           = $(if ($r.Up) { $r.Up.ToString('HH:mm:ss') } else { '-' })
+            'Outage s (cluster)'     = $(if ($r.Down -and $r.Up) { [math]::Round(($r.Up - $r.Down).TotalSeconds, 1) } else { '' })
+            'Outage s (from action)' = $(if ($actionAt -and $r.Up) { [math]::Round(($r.Up - $actionAt).TotalSeconds, 1) } else { '' })
+        }
+    }) | Sort-Object VM
+    if (-not $Global:ST_Failover) { $Global:ST_Failover = @() }
+    $Global:ST_Failover += [pscustomobject]@{ Label = $label; Action = $actionAt; Results = $res; Nodes = $nodeEvents }
+    Save "62_failover_$label" {
+        "Test: $label   Start: $t0   Action marked: $(if ($actionAt) { $actionAt.ToString('HH:mm:ss.fff') } else { 'not marked' })"
+        "--- Node state changes"; $nodeEvents | Format-Table -AutoSize
+        "--- VM results"; $res | Format-Table -AutoSize
+    }
+    $res | Format-Table -AutoSize | Out-Host
+    Save-State "FAILOVER_$label" $t0
+    if ($Global:ST_Bmc) { Get-BmcSnapshot -Tag "FAILOVER_$label" }
+}
+#endregion
+
+#region ---------- B. BMC / Redfish ----------
+function Initialize-BmcTls {
+    try { [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12 } catch {}
+    if ($PSVersionTable.PSVersion.Major -lt 6 -and -not ('STTrustAll' -as [type])) {
+        Add-Type -TypeDefinition @'
+using System.Net; using System.Security.Cryptography.X509Certificates;
+public class STTrustAll : ICertificatePolicy { public bool CheckValidationResult(ServicePoint s, X509Certificate c, WebRequest r, int p) { return true; } }
+'@
+    }
+}
+
+# BMCs use self-signed certificates: certificate checks are relaxed ONLY for the duration of each BMC call
+function Rf([string]$path) {
+    if (-not $Global:ST_Bmc) { throw 'BMC not connected' }
+    $uri = $(if ($path -match '^https?://') { $path } else { $Global:ST_Bmc.Base + $path })
+    $p = @{ Uri = $uri; Headers = @{ Authorization = $Global:ST_Bmc.Auth; Accept = 'application/json' }; TimeoutSec = 20; ErrorAction = 'Stop' }
+    if ($PSVersionTable.PSVersion.Major -ge 6) { $p.SkipCertificateCheck = $true; return (Invoke-RestMethod @p) }
+    $old = [Net.ServicePointManager]::CertificatePolicy
+    try { [Net.ServicePointManager]::CertificatePolicy = New-Object STTrustAll; return (Invoke-RestMethod @p) }
+    finally { [Net.ServicePointManager]::CertificatePolicy = $old }
+}
+
+function Connect-Bmc([string]$Address, [string]$User, [string]$Password) {
+    Initialize-BmcTls
+    if (-not $Address) { $Address = Ask "BMC / iLO / iDRAC / IPMI IP (Enter to skip)" '' }
+    if (-not $Address) { return $false }
+    if (-not $User) { $User = Ask "BMC user" 'admin' }
+    if (-not $Password) {
+        $sec = Read-Host "BMC password" -AsSecureString
+        $Password = [Runtime.InteropServices.Marshal]::PtrToStringAuto([Runtime.InteropServices.Marshal]::SecureStringToBSTR($sec))
+    }
+    $base = $(if ($Address -match '^https?://') { $Address.TrimEnd('/') } else { "https://$Address" })
+    $Global:ST_Bmc = @{ Base = $base; Auth = 'Basic ' + [Convert]::ToBase64String([Text.Encoding]::ASCII.GetBytes("${User}:$Password")) }
+    try {
+        $root = Rf '/redfish/v1/'
+        $Global:ST_Bmc.System  = (Rf $root.Systems.'@odata.id').Members[0].'@odata.id'
+        $Global:ST_Bmc.Chassis = (Rf $root.Chassis.'@odata.id').Members[0].'@odata.id'
+        $Global:ST_Bmc.Manager = (Rf $root.Managers.'@odata.id').Members[0].'@odata.id'
+        $Global:ST_Bmc.Name    = "$($root.Vendor) $($root.Product)".Trim()
+        W "   Connected to Redfish at $base  $($Global:ST_Bmc.Name)  (Redfish $($root.RedfishVersion))" Green
+        Mark "BMC connected $base"
+        return $true
+    } catch { W "   Redfish connection failed: $($_.Exception.Message)" Red; $Global:ST_Bmc = $null; return $false }
+}
+
+function Get-BmcSensors {
+    $o = [ordered]@{ Time = (Get-Date -Format 'HH:mm:ss'); PowerW = $null; MaxTempC = $null; InletC = $null; Fans = ''; PSU = '' }
+    try {
+        $pw = Rf "$($Global:ST_Bmc.Chassis)/Power"
+        $o.PowerW = @($pw.PowerControl)[0].PowerConsumedWatts
+        $o.PSU = (@($pw.PowerSupplies) | ForEach-Object { "$($_.Name):$($_.Status.State)/$($_.Status.Health)" }) -join '; '
+    } catch {}
+    try {
+        $th = Rf "$($Global:ST_Bmc.Chassis)/Thermal"
+        $t = @($th.Temperatures | Where-Object { $null -ne $_.ReadingCelsius })
+        if ($t) {
+            $o.MaxTempC = ($t | Measure-Object ReadingCelsius -Maximum).Maximum
+            $in = $t | Where-Object { $_.Name -match '(?i)inlet|ambient|intake' } | Select-Object -First 1
+            if ($in) { $o.InletC = $in.ReadingCelsius }
+        }
+        $f = @($th.Fans)
+        if ($f) { $o.Fans = "$(@($f | Where-Object { $_.Status.Health -eq 'OK' }).Count)/$($f.Count) OK" }
+    } catch {}
+    return [pscustomobject]$o
+}
+
+function Get-BmcSnapshot([string]$Tag = 'now') {
+    if (-not $Global:ST_Bmc) { if (-not (Connect-Bmc)) { return } }
+    Start-STSession
+    $Tag = $Tag -replace '[^\w\-]', '_'
+    W "`n[ BMC / Redfish snapshot: $Tag ]" Yellow
+    $raw = Join-Path $Global:ST_Dir "65_bmc_raw_$Tag"; New-Item -ItemType Directory -Force -Path $raw | Out-Null
+    $get = { param($n, $p) try { $d = Rf $p; $d | ConvertTo-Json -Depth 8 | Out-File (Join-Path $raw "$n.json") -Encoding utf8; $d } catch { $null } }
+    $sys = & $get 'system'  $Global:ST_Bmc.System
+    $cha = & $get 'chassis' $Global:ST_Bmc.Chassis
+    $mgr = & $get 'manager' $Global:ST_Bmc.Manager
+    $pw  = & $get 'power'   "$($Global:ST_Bmc.Chassis)/Power"
+    $th  = & $get 'thermal' "$($Global:ST_Bmc.Chassis)/Thermal"
+    $entries = @()
+    foreach ($ls in (@($mgr.LogServices.'@odata.id', $sys.LogServices.'@odata.id') | Where-Object { $_ })) {
+        try {
+            foreach ($m in @((Rf $ls).Members)) {
+                try {
+                    $svc = Rf $m.'@odata.id'
+                    if ($svc.Entries) {
+                        $e = Rf $svc.Entries.'@odata.id'
+                        $e | ConvertTo-Json -Depth 6 | Out-File (Join-Path $raw ("log_" + ($svc.Id -replace '[^\w]', '_') + ".json")) -Encoding utf8
+                        foreach ($x in @($e.Members)) { $entries += [pscustomobject]@{ Log = $svc.Id; Created = $x.Created; Severity = $x.Severity; Message = $x.Message } }
+                    }
+                } catch {}
+            }
+        } catch {}
+    }
+    $psu = @($pw.PowerSupplies)
+    $temps = @($th.Temperatures | Where-Object { $null -ne $_.ReadingCelsius })
+    $snap = [pscustomobject]@{
+        Tag       = $Tag
+        PowerW    = $(if ($pw) { @($pw.PowerControl)[0].PowerConsumedWatts } else { $null })
+        MaxTempC  = $(if ($temps) { ($temps | Measure-Object ReadingCelsius -Maximum).Maximum } else { $null })
+        PSU       = ($psu | ForEach-Object { "$($_.Name): $($_.Status.State)/$($_.Status.Health)" }) -join '; '
+        Fans      = $(if ($th.Fans) { "$(@($th.Fans | Where-Object { $_.Status.Health -eq 'OK' }).Count)/$(@($th.Fans).Count) OK" } else { '' })
+        LogCount  = $entries.Count
+        LogWarnCrit = @($entries | Where-Object { $_.Severity -match '(?i)warn|crit' }).Count
+        Health    = $sys.Status.Health
+    }
+    if (-not $Global:ST_BmcSnaps) { $Global:ST_BmcSnaps = @() }
+    $Global:ST_BmcSnaps += $snap
+    Save "65_bmc_$Tag" {
+        "BMC: $($Global:ST_Bmc.Base)  $($Global:ST_Bmc.Name)"
+        "--- System"
+        $sys | Select-Object Manufacturer, Model, SerialNumber, BiosVersion, PowerState, @{n = 'Health'; e = { $_.Status.Health } }, @{n = 'CPU'; e = { $_.ProcessorSummary.Model } }, @{n = 'CPUs'; e = { $_.ProcessorSummary.Count } }, @{n = 'MemoryGiB'; e = { $_.MemorySummary.TotalSystemMemoryGiB } } | Format-List
+        "--- BMC"
+        $mgr | Select-Object Model, FirmwareVersion, @{n = 'Health'; e = { $_.Status.Health } } | Format-List
+        "--- Power   (consumed now: $($snap.PowerW) W)"
+        $psu | Select-Object Name, Model, SerialNumber, FirmwareVersion, PowerCapacityWatts, LineInputVoltage, LastPowerOutputWatts, @{n = 'State'; e = { $_.Status.State } }, @{n = 'Health'; e = { $_.Status.Health } } | Format-Table -AutoSize
+        "--- Temperatures"
+        $temps | Select-Object Name, ReadingCelsius, UpperThresholdCritical, @{n = 'Health'; e = { $_.Status.Health } } | Format-Table -AutoSize
+        "--- Fans"
+        @($th.Fans) | Select-Object @{n = 'Name'; e = { if ($_.Name) { $_.Name } else { $_.FanName } } }, Reading, ReadingUnits, @{n = 'State'; e = { $_.Status.State } }, @{n = 'Health'; e = { $_.Status.Health } } | Format-Table -AutoSize
+        "--- Hardware event log: $($entries.Count) entries ($($snap.LogWarnCrit) warning/critical) - newest 200"
+        $entries | Sort-Object Created -Descending | Select-Object -First 200 | Format-Table Log, Created, Severity, Message -Wrap
+    }
+    $snap | Format-List | Out-Host
+}
+
+function Invoke-BmcMenu {
+    if (-not $Global:ST_Bmc) { if (-not (Connect-Bmc)) { return } }
+    W "`n[ BMC / Redfish ]  $($Global:ST_Bmc.Base)" Yellow
+    W "    1. Snapshot now (system, PSU, temps, fans, power, hardware event log)"
+    W "    2. Live sensor watch (every 10 s, Q to stop)"
+    W "    3. Connect to a different BMC"
+    $c = Read-Host "   Select"
+    switch ($c) {
+        '1' { Get-BmcSnapshot -Tag (Ask "Snapshot label" 'manual') }
+        '2' {
+            Start-STSession
+            $csv = Join-Path $Global:ST_Dir ("66_bmc_watch_{0}.csv" -f (Get-Date -Format 'HHmmss'))
+            'Time,PowerW,MaxTempC,InletC,Fans,PSU' | Out-File $csv -Encoding utf8
+            W "   Watching... Q to stop" DarkGray
+            while ($true) {
+                $s = Get-BmcSensors
+                '{0},{1},{2},{3},{4},"{5}"' -f $s.Time, $s.PowerW, $s.MaxTempC, $s.InletC, $s.Fans, $s.PSU | Add-Content $csv
+                W ("   {0}  Power {1,5} W   MaxTemp {2,4} C   Inlet {3,4} C   Fans {4}   {5}" -f $s.Time, $s.PowerW, $s.MaxTempC, $s.InletC, $s.Fans, $s.PSU) Green
+                $end = (Get-Date).AddSeconds(10); $stop = $false
+                while ((Get-Date) -lt $end) { if ([Console]::KeyAvailable -and [Console]::ReadKey($true).Key -eq 'Q') { $stop = $true; break }; Start-Sleep -Milliseconds 200 }
+                if ($stop) { break }
+            }
+        }
+        '3' { $Global:ST_Bmc = $null; [void](Connect-Bmc) }
+    }
+}
+#endregion
+
+#region ---------- S. Storage paths & CSV ----------
+function Get-FcPortInfo {
+    $speed = @{ 1 = '1 Gb'; 2 = '2 Gb'; 4 = '10 Gb'; 8 = '4 Gb'; 16 = '8 Gb'; 32 = '16 Gb'; 64 = '32 Gb' }
+    $state = @{ 1 = 'Unknown'; 2 = 'Online'; 3 = 'Offline'; 4 = 'Bypassed'; 5 = 'Diagnostics'; 6 = 'LinkDown'; 7 = 'Error'; 8 = 'Loopback' }
+    $hex = { param($b) (@($b) | ForEach-Object { '{0:X2}' -f $_ }) -join ':' }
+    foreach ($p in @(Get-CimInstance -Namespace root\wmi -ClassName MSFC_FibrePortHBAAttributes -ErrorAction SilentlyContinue)) {
+        $a = $p.Attributes
+        [pscustomobject]@{
+            WWPN       = & $hex $a.PortWWN
+            Speed      = $(if ($speed.ContainsKey([int]$a.PortSpeed)) { $speed[[int]$a.PortSpeed] } else { "code $($a.PortSpeed)" })
+            State      = $(if ($state.ContainsKey([int]$a.PortState)) { $state[[int]$a.PortState] } else { "code $($a.PortState)" })
+            Fabric     = & $hex $a.FabricName
+            'Discovered ports' = $a.NumberofDiscoveredPorts
+            Instance   = $p.InstanceName
+        }
+    }
+}
+
+function Get-MpioPathInfo {
+    $disks = @(Get-Disk -ErrorAction SilentlyContinue)
+    foreach ($i in @(Get-CimInstance -Namespace root\wmi -ClassName MPIO_DISK_INFO -ErrorAction SilentlyContinue)) {
+        foreach ($d in @($i.DriveInfo)) {
+            $ser = "$($d.SerialNumber)".Trim()
+            $od = $disks | Where-Object { $ser -and "$($_.SerialNumber)".Trim() -eq $ser } | Select-Object -First 1
+            [pscustomobject]@{
+                'MPIO disk' = $d.Name
+                Paths       = $d.NumberPaths
+                'Disk #'    = $(if ($od) { $od.Number } else { '' })
+                Model       = $(if ($od) { $od.FriendlyName } else { '' })
+                'Size GB'   = $(if ($od) { [math]::Round($od.Size / 1GB) } else { '' })
+                Serial      = $ser
+                Note        = $(if ($d.NumberPaths -lt 2) { 'single path' } else { '' })
+            }
+        }
+    }
+}
+
+function Invoke-StoragePaths([switch]$NoMove) {
+    Start-STSession
+    W "`n[ Storage paths ]" Yellow
+    $fc = @(Get-FcPortInfo)
+    $mp = @(Get-MpioPathInfo)
+    $csv = @()
+    if (IsCluster) {
+        foreach ($c in @(Get-ClusterSharedVolume -ErrorAction SilentlyContinue)) {
+            $vi = @($c.SharedVolumeInfo)[0]
+            $stt = @(Get-ClusterSharedVolumeState -Name $c.Name -ErrorAction SilentlyContinue | ForEach-Object { "$($_.Node):$($_.StateInfo)" }) -join '  '
+            $csv += [pscustomobject]@{ CSV = $c.Name; Path = $vi.FriendlyVolumeName; Owner = $c.OwnerNode.Name; State = [string]$c.State; 'Free GB' = [math]::Round($vi.Partition.FreeSpace / 1GB); 'Access per node' = $stt }
+        }
+    }
+    $Global:ST_Storage = [pscustomobject]@{ FC = $fc; MPIO = $mp; CSV = $csv }
+    Save '35_storage_paths' {
+        "--- FC HBA ports ($($fc.Count))"; $fc | Format-Table -AutoSize
+        "--- MPIO disks and path count ($($mp.Count))"; $mp | Format-Table -AutoSize
+        "--- Cluster Shared Volumes ($($csv.Count))"; $csv | Format-Table -AutoSize
+        if (Has 'mpclaim') {
+            "--- mpclaim detail per MPIO disk"
+            foreach ($m in $mp) { $n = ($m.'MPIO disk' -replace '\D', ''); if ($n -ne '') { "## $($m.'MPIO disk')"; mpclaim -s -d $n } }
+        }
+    }
+    W ("   FC ports: {0}   MPIO disks: {1}   single-path disks: {2}   CSVs: {3}" -f $fc.Count, $mp.Count, @($mp | Where-Object { $_.Note }).Count, $csv.Count) Cyan
+    if ($fc) { $fc | Format-Table WWPN, Speed, State, 'Discovered ports' -AutoSize | Out-Host }
+    if ($mp) { $mp | Format-Table 'MPIO disk', Paths, 'Disk #', Model, 'Size GB', Note -AutoSize | Out-Host }
+    if ($csv) { $csv | Format-Table CSV, Owner, State, 'Free GB', 'Access per node' -AutoSize | Out-Host }
+    if ($NoMove -or -not $csv) { return }
+    if (-not (YesNo "Time CSV ownership move to the other node and back?" 'N')) { return }
+    $nodes = Get-UpNodes
+    $res = @()
+    foreach ($c in @(Get-ClusterSharedVolume)) {
+        $orig = $c.OwnerNode.Name; $tgt = $nodes | Where-Object { $_ -ne $orig } | Select-Object -First 1
+        if (-not $tgt) { continue }
+        Mark "CSV move $($c.Name) $orig -> $tgt"
+        try {
+            $a = (Measure-Command { Move-ClusterSharedVolume -Name $c.Name -Node $tgt -ErrorAction Stop | Out-Null }).TotalSeconds
+            $b = (Measure-Command { Move-ClusterSharedVolume -Name $c.Name -Node $orig -ErrorAction Stop | Out-Null }).TotalSeconds
+            $res += [pscustomobject]@{ CSV = $c.Name; "Move to other (s)" = [math]::Round($a, 1); 'Move back (s)' = [math]::Round($b, 1); 'Owner now' = (Get-ClusterSharedVolume -Name $c.Name).OwnerNode.Name; 'State' = [string](Get-ClusterSharedVolume -Name $c.Name).State }
+        } catch { $res += [pscustomobject]@{ CSV = $c.Name; "Move to other (s)" = 'error'; 'Move back (s)' = $_.Exception.Message } }
+    }
+    $Global:ST_CsvMove = $res
+    Save '36_csv_move' { $res | Format-Table -AutoSize; Get-ClusterSharedVolumeState | Format-Table Name, Node, StateInfo, FileSystemRedirectedIOReason, BlockRedirectedIOReason -AutoSize }
+    $res | Format-Table -AutoSize | Out-Host
+}
+#endregion
+
 #region ---------- Report & collect ----------
 function Get-Ctr($sum, [string]$pattern) { return ($sum | Where-Object { $_.Counter -match $pattern } | Select-Object -First 1) }
 
@@ -638,6 +1074,27 @@ function Write-Report {
         $wh = @(Get-WinEvent -FilterHashtable @{ LogName = 'System'; ProviderName = 'Microsoft-Windows-WHEA-Logger'; StartTime = $li.Start } -ErrorAction SilentlyContinue)
         $r.Add("  WHEA hardware events during/after load : $($wh.Count)")
     }
+    if ($Global:ST_Storage) {
+        $sg = $Global:ST_Storage
+        $r.Add(''); $r.Add('[ STORAGE PATHS ]')
+        $r.Add("  FC ports: $(@($sg.FC).Count)   MPIO disks: $(@($sg.MPIO).Count)   single-path disks: $(@($sg.MPIO | Where-Object { $_.Note }).Count)   CSVs: $(@($sg.CSV).Count)")
+        foreach ($f in @($sg.FC)) { $r.Add("     FC $($f.WWPN)  $($f.Speed)  $($f.State)") }
+        foreach ($m in @($sg.MPIO)) { $r.Add(("     {0,-12} paths {1}  disk {2}  {3} GB  {4}" -f $m.'MPIO disk', $m.Paths, $m.'Disk #', $m.'Size GB', $m.Note)) }
+        foreach ($c in @($sg.CSV)) { $r.Add(("     CSV {0}  owner {1}  {2}  free {3} GB" -f $c.CSV, $c.Owner, $c.State, $c.'Free GB')) }
+    }
+    if ($Global:ST_CsvMove) { $r.Add(''); $r.Add('[ CSV OWNERSHIP MOVE ]'); ($Global:ST_CsvMove | Format-Table -AutoSize | Out-String -Width 200).Split("`n") | Where-Object { $_.Trim() } | ForEach-Object { $r.Add('  ' + $_.TrimEnd()) } }
+    if ($Global:ST_BmcSnaps -or $Global:ST_LoadBmc) {
+        $r.Add(''); $r.Add("[ BMC / REDFISH  -  $($Global:ST_Bmc.Base) ]")
+        if ($Global:ST_BmcSnaps) { ($Global:ST_BmcSnaps | Format-Table Tag, PowerW, MaxTempC, Fans, LogCount, LogWarnCrit, PSU -AutoSize | Out-String -Width 220).Split("`n") | Where-Object { $_.Trim() } | ForEach-Object { $r.Add('  ' + $_.TrimEnd()) } }
+        if ($Global:ST_LoadBmc) { $lb = $Global:ST_LoadBmc; $r.Add("  During load ($($lb.Samples) samples): power avg $($lb.PowerAvg) W, max $($lb.PowerMax) W; highest temperature $($lb.TempMax) C") }
+    }
+    if ($Global:ST_TestVMs) { $r.Add(''); $r.Add('[ TEST VMs CREATED ]'); ($Global:ST_TestVMs | Format-Table -AutoSize | Out-String -Width 200).Split("`n") | Where-Object { $_.Trim() } | ForEach-Object { $r.Add('  ' + $_.TrimEnd()) } }
+    foreach ($fo in @($Global:ST_Failover)) {
+        if (-not $fo) { continue }
+        $r.Add(''); $r.Add("[ FAILOVER: $($fo.Label) ]  action marked: $(if ($fo.Action) { $fo.Action.ToString('HH:mm:ss') } else { 'no' })")
+        foreach ($ne in @($fo.Nodes)) { $r.Add("  $($ne.Time)  node $($ne.Node) -> $($ne.State)") }
+        ($fo.Results | Format-Table -AutoSize | Out-String -Width 200).Split("`n") | Where-Object { $_.Trim() } | ForEach-Object { $r.Add('  ' + $_.TrimEnd()) }
+    }
     if ($Global:ST_LMResults) { $r.Add(''); $r.Add('[ LIVE MIGRATION ]'); ($Global:ST_LMResults | Format-Table -AutoSize | Out-String -Width 200).Split("`n") | Where-Object { $_.Trim() } | ForEach-Object { $r.Add('  ' + $_.TrimEnd()) } }
     $red = Get-ChildItem $Global:ST_Dir -Filter '60_RED_*.txt' -ErrorAction SilentlyContinue
     if ($red) { $r.Add(''); $r.Add('[ REDUNDANCY TESTS CAPTURED ]'); Get-Content (Join-Path $Global:ST_Dir '00_timeline.txt') | Where-Object { $_ -match ' RED ' } | ForEach-Object { $r.Add('  ' + $_) } }
@@ -675,6 +1132,8 @@ function Invoke-FullTest {
     $loadMin = AskInt "Combined load duration (minutes)" 30
     $doVal   = $false; if (IsCluster) { $doVal = YesNo "Run cluster validation (non-disruptive)?" 'Y' }
     $doNet   = YesNo "Run network test? (needs option 3 RECEIVER running on the other node)" 'N'
+    $doBmc   = $false
+    if (-not $Global:ST_Bmc) { $doBmc = Connect-Bmc } else { $doBmc = $true }
     $eta = [math]::Ceiling((5 * @($sz.Targets).Count * ($diskSec + 15)) / 60) + $loadMin + 5 + $(if ($doVal) { 5 } else { 0 })
     W "   Estimated time: ~$eta min. Output: $Global:ST_Dir" Cyan
     if (-not (YesNo "Start?")) { return }
@@ -682,9 +1141,12 @@ function Invoke-FullTest {
     Get-Tools
     Invoke-Inventory
     if ($doVal) { Invoke-ClusterValidation }
+    Invoke-StoragePaths -NoMove
+    if ($doBmc) { Get-BmcSnapshot -Tag 'before_load' }
     Invoke-DiskPerf -Seconds $diskSec
     if ($doNet) { Invoke-Network }
     Invoke-Load -Minutes $loadMin -NoPrompt
+    if ($doBmc) { Get-BmcSnapshot -Tag 'after_load' }
     Invoke-HealthCheck -Tag 'final' -Since $t0
     Mark 'FULL TEST END'
     Invoke-Collect
@@ -702,7 +1164,7 @@ function Show-Menu {
     W '   ============================================================' DarkCyan
     W ("   Host: {0}    Mode: {1}    Output: {2}" -f $env:COMPUTERNAME, $(if ($Global:ST_Offline) { 'OFFLINE' } else { 'ONLINE' }), $(if ($Global:ST_Dir) { $Global:ST_Dir } else { $Global:ST_Root })) DarkGray
     W ''
-    W '    [1]  FULL TEST  (inventory > validation > disk perf > auto load > report > zip)' Green
+    W '    [1]  FULL TEST  (inventory > validation > storage paths > BMC > disk perf > auto load > report > zip)' Green
     W '    [2]  Inventory & health only'
     W '    [3]  Network throughput (NTttcp sender / receiver)'
     W '    [4]  Disk performance (DiskSpd, local + CSV)'
@@ -711,6 +1173,10 @@ function Show-Menu {
     W '    [7]  Redundancy test helper (PSU / disk / FC / NIC / node)'
     W '    [8]  Live migration / drain timing'
     W '    [9]  Cluster validation (non-disruptive)'
+    W '    [A]  Test VMs - create / remove (disk-less, for migration & failover tests)'
+    W '    [F]  Failover timing monitor (run on the node that stays up)'
+    W '    [B]  BMC / Redfish - hardware event log, PSU, fans, temperatures, power'
+    W '    [S]  Storage paths - FC ports, MPIO paths per LUN, CSV move timing'
     W '    [R]  Report now      [Z]  Collect logs & zip      [T]  Download tools'
     W '    [0]  Exit'
     W ''
@@ -740,6 +1206,10 @@ function Start-SystemTest {
             '^7$' { Invoke-Redundancy }
             '^8$' { Invoke-Migration }
             '^9$' { Invoke-ClusterValidation }
+            '^[Aa]$' { Invoke-TestVMMenu }
+            '^[Ff]$' { Invoke-FailoverMonitor }
+            '^[Bb]$' { Invoke-BmcMenu }
+            '^[Ss]$' { Invoke-StoragePaths }
             '^[Rr]$' { Write-Report }
             '^[Zz]$' { Invoke-Collect }
             '^[Tt]$' { Get-Tools }

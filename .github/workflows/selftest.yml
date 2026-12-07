@@ -12,6 +12,54 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Start mock Redfish BMC (simulated hardware for self test)
+        shell: pwsh
+        run: |
+          @'
+          import json, random
+          from http.server import BaseHTTPRequestHandler, HTTPServer
+          R = {
+           "/redfish/v1": {"RedfishVersion": "1.15.0", "Vendor": "MockBMC", "Product": "Redfish simulator (self test)",
+             "Systems": {"@odata.id": "/redfish/v1/Systems"}, "Chassis": {"@odata.id": "/redfish/v1/Chassis"}, "Managers": {"@odata.id": "/redfish/v1/Managers"}},
+           "/redfish/v1/Systems": {"Members": [{"@odata.id": "/redfish/v1/Systems/1"}]},
+           "/redfish/v1/Systems/1": {"Manufacturer": "Mock", "Model": "MX-2U-SIM", "SerialNumber": "SIM123456", "BiosVersion": "1.02.SIM", "PowerState": "On",
+             "Status": {"Health": "OK", "State": "Enabled"}, "ProcessorSummary": {"Count": 2, "Model": "Intel Xeon Gold (simulated)"},
+             "MemorySummary": {"TotalSystemMemoryGiB": 256}, "LogServices": {"@odata.id": "/redfish/v1/Systems/1/LogServices"}},
+           "/redfish/v1/Systems/1/LogServices": {"Members": []},
+           "/redfish/v1/Chassis": {"Members": [{"@odata.id": "/redfish/v1/Chassis/1"}]},
+           "/redfish/v1/Chassis/1": {"Id": "1", "Status": {"Health": "OK"}},
+           "/redfish/v1/Managers": {"Members": [{"@odata.id": "/redfish/v1/Managers/1"}]},
+           "/redfish/v1/Managers/1": {"Model": "MockBMC 2.0", "FirmwareVersion": "2.10.SIM", "Status": {"Health": "OK"}, "LogServices": {"@odata.id": "/redfish/v1/Managers/1/LogServices"}},
+           "/redfish/v1/Managers/1/LogServices": {"Members": [{"@odata.id": "/redfish/v1/Managers/1/LogServices/SEL"}]},
+           "/redfish/v1/Managers/1/LogServices/SEL": {"Id": "SEL", "Entries": {"@odata.id": "/redfish/v1/Managers/1/LogServices/SEL/Entries"}},
+           "/redfish/v1/Managers/1/LogServices/SEL/Entries": {"Members": [
+             {"Created": "2026-12-07T09:10:00+05:30", "Severity": "OK", "Message": "System AC power restored (simulated)"},
+             {"Created": "2026-12-07T09:42:11+05:30", "Severity": "Warning", "Message": "PSU 2 input lost (simulated)"},
+             {"Created": "2026-12-07T09:47:30+05:30", "Severity": "OK", "Message": "PSU 2 input restored (simulated)"}]}
+          }
+          def dyn(path):
+              if path == "/redfish/v1/Chassis/1/Power":
+                  return {"PowerControl": [{"PowerConsumedWatts": random.randint(320, 460)}],
+                          "PowerSupplies": [{"Name": "PSU1", "Model": "SIM-1600W", "SerialNumber": "PSUA1", "FirmwareVersion": "1.0", "PowerCapacityWatts": 1600, "LineInputVoltage": 230, "LastPowerOutputWatts": 210, "Status": {"State": "Enabled", "Health": "OK"}},
+                                            {"Name": "PSU2", "Model": "SIM-1600W", "SerialNumber": "PSUB2", "FirmwareVersion": "1.0", "PowerCapacityWatts": 1600, "LineInputVoltage": 231, "LastPowerOutputWatts": 205, "Status": {"State": "Enabled", "Health": "OK"}}]}
+              if path == "/redfish/v1/Chassis/1/Thermal":
+                  return {"Temperatures": [{"Name": "Inlet Temp", "ReadingCelsius": random.randint(22, 25), "UpperThresholdCritical": 42, "Status": {"Health": "OK"}},
+                                           {"Name": "CPU1 Temp", "ReadingCelsius": random.randint(55, 72), "UpperThresholdCritical": 95, "Status": {"Health": "OK"}},
+                                           {"Name": "CPU2 Temp", "ReadingCelsius": random.randint(54, 70), "UpperThresholdCritical": 95, "Status": {"Health": "OK"}}],
+                          "Fans": [{"Name": "Fan%d" % i, "Reading": random.randint(7000, 9500), "ReadingUnits": "RPM", "Status": {"State": "Enabled", "Health": "OK"}} for i in range(1, 7)]}
+              return R.get(path.rstrip("/"))
+          class H(BaseHTTPRequestHandler):
+              def do_GET(self):
+                  d = dyn(self.path)
+                  self.send_response(200 if d is not None else 404); self.send_header("Content-Type", "application/json"); self.end_headers()
+                  self.wfile.write(json.dumps(d or {}).encode())
+              def log_message(self, *a): pass
+          HTTPServer(("127.0.0.1", 8000), H).serve_forever()
+          '@ | Set-Content mockbmc.py
+          Start-Process python -ArgumentList mockbmc.py -WindowStyle Hidden
+          Start-Sleep 3
+          (Invoke-RestMethod http://127.0.0.1:8000/redfish/v1/).Product
+
       - name: Prepare
         shell: powershell
         run: |
@@ -38,10 +86,14 @@ jobs:
           $env:ST_NOMENU = '1'
           . "$PSScriptRoot\SystemTest.ps1"
           Start-STSession
+          [void](Connect-Bmc -Address 'http://127.0.0.1:8000' -User 'admin' -Password 'selftest')
           Get-Tools
           Invoke-Inventory
           Invoke-DiskPerf -Seconds 15
+          Invoke-StoragePaths -NoMove
+          Get-BmcSnapshot -Tag 'before_load'
           Invoke-Load -Minutes 2 -NoPrompt
+          Get-BmcSnapshot -Tag 'after_load'
           Write-Report
           Invoke-Collect
           $Global:ST_Dir | Set-Content "$PSScriptRoot\done.flag"
@@ -52,6 +104,20 @@ jobs:
           . "$PSScriptRoot\SystemTest.ps1"
           Invoke-Redundancy
           '@ | Set-Content red.ps1
+          @'
+          mode con: cols=125 lines=34
+          $env:ST_NOMENU = '1'
+          . "$PSScriptRoot\SystemTest.ps1"
+          Start-STSession
+          Invoke-StoragePaths -NoMove
+          [void](Connect-Bmc -Address 'http://127.0.0.1:8000' -User 'admin' -Password 'selftest')
+          Get-BmcSnapshot -Tag 'idle'
+          Get-Content (Join-Path $Global:ST_Dir '65_bmc_idle.txt') | Select-Object -First 45
+          'done' | Set-Content "$PSScriptRoot\feat1.flag"
+          New-TestVMs -Count 2 -MemGB 1 -NoPrompt
+          Get-VM -Name 'ST-VM*' -ErrorAction SilentlyContinue | Format-Table Name, State, Generation, @{n='MemGB';e={$_.MemoryStartup/1GB}}, Uptime -AutoSize
+          'done' | Set-Content "$PSScriptRoot\feat2.flag"
+          '@ | Set-Content feat.ps1
 
       - name: Screenshot - main menu
         shell: powershell
@@ -66,6 +132,19 @@ jobs:
           . .\snap.ps1
           $p = Start-Process conhost.exe -ArgumentList "powershell.exe -NoProfile -ExecutionPolicy Bypass -NoExit -File `"$PWD\red.ps1`"" -PassThru
           Start-Sleep 8; Snap "docs\selftest\07_redundancy_helper.png"; Stop-Process $p -Force
+
+      - name: Screenshot - storage paths, BMC, test VMs
+        shell: powershell
+        run: |
+          . .\snap.ps1
+          $p = Start-Process conhost.exe -ArgumentList "powershell.exe -NoProfile -ExecutionPolicy Bypass -NoExit -File `"$PWD\feat.ps1`"" -PassThru
+          $i = 0; while (-not (Test-Path feat1.flag) -and $i -lt 120) { Start-Sleep 1; $i++ }
+          Start-Sleep 2; Snap "docs\selftest\08_storage_bmc.png"
+          $i = 0; while (-not (Test-Path feat2.flag) -and $i -lt 180) { Start-Sleep 1; $i++ }
+          Start-Sleep 2; Snap "docs\selftest\09_test_vms.png"
+          Stop-Process $p -Force -ErrorAction SilentlyContinue
+          Get-VM -Name 'ST-VM*' -ErrorAction SilentlyContinue | Format-Table Name, State, Generation -AutoSize
+          $env:ST_NOMENU = '1'; . .\SystemTest.ps1; Start-STSession; Remove-TestVMs -NoPrompt
 
       - name: Run test sequence with screenshots
         shell: powershell
@@ -91,7 +170,7 @@ jobs:
           New-Item -ItemType Directory -Force docs\selftest\allshots | Out-Null
           Copy-Item shots\*.png docs\selftest\allshots\
           # sample text outputs
-          foreach ($f in 'REPORT_*.txt', '30_diskspd_SUMMARY.txt', 'perf_summary_*.txt', '03_cpu.txt', '05_disks.txt', '06_nics.txt', '20_health_after_load.txt', '00_timeline.txt', '50_load_worker.txt', '50_load_live.csv') {
+          foreach ($f in 'REPORT_*.txt', '30_diskspd_SUMMARY.txt', 'perf_summary_*.txt', '03_cpu.txt', '05_disks.txt', '06_nics.txt', '20_health_after_load.txt', '35_storage_paths.txt', '65_bmc_idle.txt', '65_bmc_after_load.txt', '50_load_bmc.csv', '00_timeline.txt', '50_load_worker.txt', '50_load_live.csv') {
               Get-ChildItem $dir -Filter $f -ErrorAction SilentlyContinue | Copy-Item -Destination docs\selftest\
           }
           Copy-Item "$dir.zip" docs\selftest\sample_output.zip
