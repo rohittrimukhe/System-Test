@@ -118,6 +118,26 @@ jobs:
           Get-VM -Name 'ST-VM*' -ErrorAction SilentlyContinue | Format-Table Name, State, Generation, @{n='MemGB';e={$_.MemoryStartup/1GB}}, Uptime -AutoSize
           'done' | Set-Content "$PSScriptRoot\feat2.flag"
           '@ | Set-Content feat.ps1
+          @'
+          mode con: cols=125 lines=34
+          $env:ST_NOMENU = '1'
+          . "$PSScriptRoot\SystemTest.ps1"
+          Start-STSession
+          # simulate a cable pull: disable / re-enable a NIC in the background
+          Start-Job { Start-Sleep 10; Disable-NetAdapter -Name 'vEthernet (nat)' -Confirm:$false; Start-Sleep 15; Enable-NetAdapter -Name 'vEthernet (nat)' -Confirm:$false } | Out-Null
+          Invoke-NicTest -Count 1 -NoPrompt
+          'done' | Set-Content "$PSScriptRoot\feat3.flag"
+          Start-Sleep 4
+          [void](Connect-ClusterNodes -Nodes @($env:COMPUTERNAME, 'localhost') -NoPrompt)
+          Invoke-ClusterScan -NoPrompt
+          'done' | Set-Content "$PSScriptRoot\feat4.flag"
+          New-TestVMs -Count 1 -MemGB 1 -NoPrompt
+          Save-VMDetails 'ST-VM01' $env:COMPUTERNAME
+          Get-Content (Join-Path $Global:ST_Dir '81_vm_ST-VM01.txt') | Select-Object -First 40
+          Remove-TestVMs -NoPrompt
+          Invoke-Collect
+          $Global:ST_Dir | Set-Content "$PSScriptRoot\feat5.flag"
+          '@ | Set-Content feat2.ps1
 
       - name: Screenshot - main menu
         shell: powershell
@@ -145,6 +165,26 @@ jobs:
           Stop-Process $p -Force -ErrorAction SilentlyContinue
           Get-VM -Name 'ST-VM*' -ErrorAction SilentlyContinue | Format-Table Name, State, Generation -AutoSize
           $env:ST_NOMENU = '1'; . .\SystemTest.ps1; Start-STSession; Remove-TestVMs -NoPrompt
+
+      - name: Guided NIC test, remote scan, consolidated report, VM details
+        shell: powershell
+        timeout-minutes: 20
+        run: |
+          Enable-PSRemoting -Force -SkipNetworkProfileCheck | Out-Null
+          . .\snap.ps1
+          $p = Start-Process conhost.exe -ArgumentList "powershell.exe -NoProfile -ExecutionPolicy Bypass -NoExit -File `"$PWD\feat2.ps1`"" -PassThru
+          $i = 0; while (-not (Test-Path feat3.flag) -and $i -lt 300) { Start-Sleep 1; $i++; if ($i -eq 18) { Snap "docs\selftest\10_guided_nic_detect.png" } }
+          Start-Sleep 1; Snap "docs\selftest\11_guided_nic_result.png"
+          $i = 0; while (-not (Test-Path feat4.flag) -and $i -lt 600) { Start-Sleep 1; $i++ }
+          Start-Sleep 2; Snap "docs\selftest\12_cluster_report.png"
+          $i = 0; while (-not (Test-Path feat5.flag) -and $i -lt 300) { Start-Sleep 1; $i++ }
+          Start-Sleep 2; Snap "docs\selftest\13_vm_details.png"
+          Stop-Process $p -Force -ErrorAction SilentlyContinue
+          if (-not (Test-Path feat5.flag)) { throw "feature sequence did not finish" }
+          $d = (Get-Content feat5.flag).Trim()
+          Get-ChildItem $d | Format-Table Name, Length -AutoSize
+          foreach ($f in 'CLUSTER_REPORT.txt', '61_guided_NIC_LINKS.txt', '81_vm_ST-VM01.txt') { Copy-Item (Join-Path $d $f) docs\selftest\ -ErrorAction SilentlyContinue }
+          if (Test-Path (Join-Path $d 'nodes')) { Get-ChildItem (Join-Path $d 'nodes') -Recurse -Filter 'REPORT_*.txt' | Select-Object -First 1 | Copy-Item -Destination docs\selftest\REPORT_remote_node.txt }
 
       - name: Run test sequence with screenshots
         shell: powershell

@@ -11,7 +11,7 @@
     License: MIT
 #>
 
-$Global:ST_Version = '1.1.0'
+$Global:ST_Version = '1.2.0'
 $Global:ST_Url     = 'https://raw.githubusercontent.com/rohittrimukhe/System-Test/main/SystemTest.ps1'
 $Global:ST_Root    = 'C:\SystemTest'
 $Global:ST_Tools   = 'C:\SystemTest\tools'
@@ -521,9 +521,14 @@ function Invoke-Redundancy {
         W "`n[ Redundancy test helper ]  (run ping monitor from another window/laptop - option 6)" Yellow
         $i = 1; $keys = @($Global:ST_RedTests.Keys)
         foreach ($k in $keys) { W ("   {0,2}. {1,-11} {2}" -f $i, $k, $Global:ST_RedTests[$k]); $i++ }
+        W "   Guided with auto-detect:  M. MPIO / FC paths   N. NIC links   P. PSU (via BMC)   D. Internal disks" Green
         W "    C. Custom test ID      Q. Back"
         $c = Read-Host "   Select"
         if ($c -match '^[Qq]$') { return }
+        if ($c -match '^[Mm]$') { Invoke-MpioTest; continue }
+        if ($c -match '^[Nn]$') { Invoke-NicTest; continue }
+        if ($c -match '^[Pp]$') { Invoke-PsuTest; continue }
+        if ($c -match '^[Dd]$') { Invoke-DiskTest; continue }
         if ($c -match '^[Cc]$') { $id = Read-Host "   Test ID (e.g. RED-PSU-01)"; $desc = Read-Host "   Description" }
         elseif ($c -as [int] -and [int]$c -ge 1 -and [int]$c -le $keys.Count) { $id = $keys[[int]$c - 1]; $desc = $Global:ST_RedTests[$id] }
         else { continue }
@@ -575,34 +580,6 @@ function Invoke-PingMonitor {
 }
 #endregion
 
-#region ---------- 7. Live migration timing ----------
-function Invoke-Migration {
-    if (-not (IsCluster)) { W "   No cluster on this node" DarkYellow; return }
-    Start-STSession
-    $me = $env:COMPUTERNAME
-    $other = (Get-ClusterNode | Where-Object { $_.Name -ne $me -and $_.State -eq 'Up' } | Select-Object -First 1).Name
-    $vms = Get-ClusterGroup | Where-Object { $_.GroupType -eq 'VirtualMachine' -and $_.OwnerNode.Name -eq $me -and $_.State -eq 'Online' }
-    if (-not $other -or -not $vms) { W "   Need a second Up node and running clustered VMs on this node" DarkYellow; return }
-    W "`n[ Live migration timing: $me <-> $other ]  VMs: $(($vms.Name) -join ', ')" Yellow
-    if (-not (YesNo "Live-migrate each VM to $other and back?")) { return }
-    $res = @()
-    foreach ($v in $vms) {
-        Mark "LM $($v.Name) START"
-        $a = (Measure-Command { Move-ClusterVirtualMachineRole -Name $v.Name -Node $other -MigrationType Live | Out-Null }).TotalSeconds
-        $b = (Measure-Command { Move-ClusterVirtualMachineRole -Name $v.Name -Node $me -MigrationType Live | Out-Null }).TotalSeconds
-        $res += [pscustomobject]@{ VM = $v.Name; "To $other (s)" = [math]::Round($a, 1); "Back to $me (s)" = [math]::Round($b, 1) }
-        Mark "LM $($v.Name) END"
-    }
-    if (YesNo "Also time a full drain of $me (all roles to $other) and failback?" 'N') {
-        $d = (Measure-Command { Suspend-ClusterNode -Name $me -Drain -Wait | Out-Null }).TotalSeconds
-        $f = (Measure-Command { Resume-ClusterNode -Name $me -Failback Immediate | Out-Null }).TotalSeconds
-        $res += [pscustomobject]@{ VM = '[DRAIN ALL]'; "To $other (s)" = [math]::Round($d, 1); "Back to $me (s)" = [math]::Round($f, 1) }
-    }
-    $Global:ST_LMResults = $res
-    Save '80_livemigration' { $res | Format-Table -AutoSize }
-    $res | Format-Table -AutoSize | Out-Host
-}
-#endregion
 
 #region ---------- A. Test VMs (disk-less, for migration / failover) ----------
 function Get-UpNodes {
@@ -1022,6 +999,568 @@ function Invoke-StoragePaths([switch]$NoMove) {
 }
 #endregion
 
+#region ---------- G. Guided pull tests (auto-detect, manual fallback) ----------
+function Invoke-GuidedPull {
+    param([string]$Title, [string]$ItemName, [int]$Count, [scriptblock]$GetState, [scriptblock]$Degraded, [scriptblock]$Restored, [scriptblock]$Show,
+          [int]$DetectTimeout = 90, [int]$RestoreTimeout = 180, [switch]$NoPrompt)
+    Start-STSession
+    $label = $Title -replace '[^\w]', '_'
+    $base = & $GetState
+    W "   Baseline: $(& $Show $base)" Cyan
+    $rows = @(); $t0 = Get-Date; Mark "GUIDED $Title START  baseline: $(& $Show $base)"
+    for ($k = 1; $k -le $Count; $k++) {
+        foreach ($phase in 'REMOVE', 'RECONNECT') {
+            $msg = "$phase $ItemName $k"
+            $limit = $(if ($phase -eq 'REMOVE') { $DetectTimeout } else { $RestoreTimeout })
+            W "`n   >>> $msg now      (auto-detecting ... Enter = confirm manually, S = skip)" Yellow
+            $ps = Get-Date; $mode = ''; $now = $base
+            while (((Get-Date) - $ps).TotalSeconds -lt $limit) {
+                $now = & $GetState
+                $hit = $(if ($phase -eq 'REMOVE') { & $Degraded $base $now } else { & $Restored $base $now })
+                if ($hit) { $mode = 'Auto'; break }
+                try {
+                    if ([Console]::KeyAvailable) {
+                        $key = [Console]::ReadKey($true)
+                        if ($key.Key -eq 'Enter') { $mode = 'Manual'; break }
+                        if ($key.Key -eq 'S') { $mode = 'Skipped'; break }
+                    }
+                } catch {}
+                Write-Host ("`r   waiting {0,3}s   {1}" -f [int]((Get-Date) - $ps).TotalSeconds, (& $Show $now)).PadRight(118) -NoNewline -ForegroundColor DarkGray
+                Start-Sleep -Milliseconds 700
+            }
+            Write-Host ''
+            if (-not $mode) {
+                W "   Not detected automatically within $limit s - the change may not be visible to Windows (e.g. behind a RAID controller)." DarkYellow
+                if (-not $NoPrompt) { Read-Host "   Do the step and press Enter to confirm" | Out-Null }
+                $mode = 'Manual (no auto-detect)'
+            }
+            $secs = [math]::Round(((Get-Date) - $ps).TotalSeconds, 1)
+            if ($phase -eq 'REMOVE' -and $mode -ne 'Skipped') { Start-Sleep -Seconds 5 }
+            $now = & $GetState
+            $vmState = ''
+            if (IsCluster) {
+                $bad = @(Get-ClusterGroup -ErrorAction SilentlyContinue | Where-Object { $_.GroupType -eq 'VirtualMachine' -and [string]$_.State -ne 'Online' } | ForEach-Object { "$($_.Name):$($_.State)" })
+                $vmState = $(if ($bad) { $bad -join ' ' } else { 'all VMs Online' })
+                $csvBad = @(Get-ClusterSharedVolumeState -ErrorAction SilentlyContinue | Where-Object { [string]$_.StateInfo -ne 'Direct' } | ForEach-Object { "$($_.Name)@$($_.Node):$($_.StateInfo)" })
+                if ($csvBad) { $vmState += '  CSV: ' + ($csvBad -join ' ') }
+            }
+            $rows += [pscustomobject]@{ Time = (Get-Date -Format 'HH:mm:ss'); Step = $msg; Detection = $mode; 'Seconds' = $secs; 'State after' = (& $Show $now); 'Cluster / VMs' = $vmState }
+            W ("   {0}: {1} after {2}s  ->  {3}" -f $msg, $mode, $secs, (& $Show $now)) $(if ($mode -eq 'Auto') { 'Green' } else { 'Yellow' })
+            if ($vmState) { W "   $vmState" DarkGray }
+            Mark "GUIDED $Title $msg -> $mode ${secs}s"
+        }
+    }
+    if (-not $Global:ST_Guided) { $Global:ST_Guided = @() }
+    $Global:ST_Guided += [pscustomobject]@{ Title = $Title; Rows = $rows }
+    Save "61_guided_$label" { "Baseline: $(& $Show $base)"; $rows | Format-Table -AutoSize -Wrap }
+    $rows | Format-Table Step, Detection, Seconds, 'State after' -AutoSize | Out-Host
+    Save-State "GUIDED_$label" $t0
+    if ($Global:ST_Bmc) { Get-BmcSnapshot -Tag "GUIDED_$label" }
+}
+
+function Get-MpioState {
+    $d = @(Get-CimInstance -Namespace root\wmi -ClassName MPIO_DISK_INFO -ErrorAction SilentlyContinue | ForEach-Object { $_.DriveInfo })
+    $p = @(Get-CimInstance -Namespace root\wmi -ClassName MSFC_FibrePortHBAAttributes -ErrorAction SilentlyContinue)
+    [pscustomobject]@{
+        Disks = $d.Count; Paths = [int](($d | Measure-Object NumberPaths -Sum).Sum)
+        MinPaths = $(if ($d) { [int](($d | Measure-Object NumberPaths -Minimum).Minimum) } else { 0 })
+        Ports = $p.Count; PortsOnline = @($p | Where-Object { $_.Attributes.PortState -eq 2 }).Count
+    }
+}
+
+function Invoke-MpioTest {
+    Start-STSession
+    W "`n[ Guided MPIO / FC path test ]" Yellow
+    $s = Get-MpioState
+    if (-not $s.Disks -and -not $s.Ports) { W "   No MPIO disks or FC ports found on this node." DarkYellow; if (-not (YesNo "Continue anyway (manual confirmation only)?" 'N')) { return } }
+    Invoke-StoragePaths -NoMove
+    $n = AskInt "How many fibre cables / paths to test one by one" ([math]::Max(2, $s.PortsOnline))
+    $io = $null; $ioFile = $null
+    $ds = Join-Path $Global:ST_Tools 'diskspd.exe'
+    $csv = Get-ChildItem 'C:\ClusterStorage' -Directory -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ((Test-Path $ds) -and $csv -and (YesNo "Run continuous I/O on $($csv.FullName) during the test (shows any I/O stall)?" 'Y')) {
+        $dir = Join-Path $csv.FullName "ST_mpio_$env:COMPUTERNAME"; New-Item -ItemType Directory -Force $dir | Out-Null
+        $ioFile = Join-Path $Global:ST_Dir '61_mpio_io_diskspd.txt'
+        $io = Start-Process -FilePath $ds -ArgumentList "-c5G -d3600 -r -w30 -b8K -t4 -o8 -Sh -L `"$dir\io.dat`"" -RedirectStandardOutput $ioFile -WindowStyle Hidden -PassThru
+        W "   Continuous I/O started (PID $($io.Id))" Green
+    }
+    Invoke-GuidedPull -Title 'MPIO_FC' -ItemName 'SAN fibre cable' -Count $n -GetState { Get-MpioState } `
+        -Degraded { param($b, $x) ($x.PortsOnline -lt $b.PortsOnline) -or ($x.Paths -lt $b.Paths) } `
+        -Restored { param($b, $x) ($x.PortsOnline -ge $b.PortsOnline) -and ($x.Paths -ge $b.Paths) } `
+        -Show { param($x) "FC ports online $($x.PortsOnline)/$($x.Ports) | MPIO paths $($x.Paths) on $($x.Disks) disk(s), lowest per disk $($x.MinPaths)$(if ($x.Disks -and $x.MinPaths -eq 0) { '  !! a disk has NO path' })" }
+    if ($io) {
+        try { if (-not $io.HasExited) { Stop-Process -Id $io.Id -Force } } catch {}
+        Start-Sleep -Seconds 2
+        Remove-Item (Split-Path (Join-Path $csv.FullName "ST_mpio_$env:COMPUTERNAME\io.dat")) -Recurse -Force -ErrorAction SilentlyContinue
+        W "   I/O stopped. While running, the I/O process $(if ($io.ExitCode -and $io.ExitCode -ne 0) { "ended with code $($io.ExitCode) - check $ioFile" } else { 'did not report an error' })." Cyan
+    }
+}
+
+function Invoke-NicTest([int]$Count = 0, [switch]$NoPrompt) {
+    W "`n[ Guided NIC / team link test ]" Yellow
+    Get-NetAdapter | Sort-Object Name | Format-Table Name, InterfaceDescription, Status, LinkSpeed -AutoSize | Out-Host
+    $n = $(if ($Count) { $Count } else { AskInt "How many cables / ports to test one by one" 2 })
+    Invoke-GuidedPull -Title 'NIC_LINKS' -ItemName 'network cable' -Count $n -NoPrompt:$NoPrompt -GetState {
+            $a = @(Get-NetAdapter -ErrorAction SilentlyContinue)
+            [pscustomobject]@{ Total = $a.Count; Up = @($a | Where-Object { $_.Status -eq 'Up' }).Count; Down = (@($a | Where-Object { $_.Status -ne 'Up' } | ForEach-Object { $_.Name }) -join ', ') } } `
+        -Degraded { param($b, $x) $x.Up -lt $b.Up } -Restored { param($b, $x) $x.Up -ge $b.Up } `
+        -Show { param($x) "adapters up $($x.Up)/$($x.Total)$(if ($x.Down) { "   not up: $($x.Down)" })" }
+}
+
+function Invoke-PsuTest {
+    if (-not $Global:ST_Bmc) { W "   PSU auto-detect needs the BMC (Redfish) connection." DarkYellow; if (-not (Connect-Bmc)) { W "   Continuing with manual confirmation only." DarkYellow } }
+    W "`n[ Guided PSU test ]" Yellow
+    Invoke-GuidedPull -Title 'PSU' -ItemName 'PSU power cord' -Count (AskInt "Number of PSUs to test one by one" 2) -RestoreTimeout 120 -GetState {
+            $ok = $null; $all = $null; $txt = 'BMC not connected'
+            if ($Global:ST_Bmc) { try { $ps = @((Rf "$($Global:ST_Bmc.Chassis)/Power").PowerSupplies); $all = $ps.Count; $ok = @($ps | Where-Object { $_.Status.Health -eq 'OK' -and $_.Status.State -eq 'Enabled' }).Count; $txt = ($ps | ForEach-Object { "$($_.Name):$($_.Status.State)/$($_.Status.Health)" }) -join '  ' } catch { $txt = 'BMC read failed' } }
+            [pscustomobject]@{ OK = $ok; All = $all; Text = $txt } } `
+        -Degraded { param($b, $x) ($null -ne $x.OK) -and ($x.OK -lt $b.OK) } -Restored { param($b, $x) ($null -ne $x.OK) -and ($x.OK -ge $b.OK) } `
+        -Show { param($x) "PSU healthy $($x.OK)/$($x.All)   $($x.Text)" }
+}
+
+function Invoke-DiskTest {
+    W "`n[ Guided internal disk test ]" Yellow
+    W "   Note: disks behind a hardware RAID controller are not visible to Windows - use manual confirmation and check the RAID tool / BMC." DarkGray
+    Invoke-GuidedPull -Title 'INTERNAL_DISK' -ItemName 'internal disk' -Count (AskInt "Number of disks to pull one by one" 1) -RestoreTimeout 300 -GetState {
+            $d = @(Get-PhysicalDisk -ErrorAction SilentlyContinue)
+            [pscustomobject]@{ Total = $d.Count; Healthy = @($d | Where-Object { $_.HealthStatus -eq 'Healthy' }).Count; Bad = (@($d | Where-Object { $_.HealthStatus -ne 'Healthy' } | ForEach-Object { "$($_.FriendlyName):$($_.HealthStatus)" }) -join ', ') } } `
+        -Degraded { param($b, $x) ($x.Total -lt $b.Total) -or ($x.Healthy -lt $b.Healthy) } -Restored { param($b, $x) ($x.Total -ge $b.Total) -and ($x.Healthy -ge $b.Healthy) } `
+        -Show { param($x) "physical disks $($x.Total), healthy $($x.Healthy)$(if ($x.Bad) { "   $($x.Bad)" })" }
+}
+#endregion
+
+#region ---------- M. VM migration with VM selection, details and ping ----------
+function Get-ClusterVMList {
+    $i = 0
+    foreach ($g in @(Get-ClusterGroup | Where-Object { $_.GroupType -eq 'VirtualMachine' } | Sort-Object Name)) {
+        $i++; $o = $g.OwnerNode.Name; $info = $null
+        try {
+            $info = Invoke-Node $o -ArgList @($g.Name) -Script {
+                param($n) $v = Get-VM -Name $n -ErrorAction Stop
+                [pscustomobject]@{ vCPU = $v.ProcessorCount; MemGB = [math]::Round($v.MemoryAssigned / 1GB, 1); Uptime = $v.Uptime.ToString('d\.hh\:mm\:ss')
+                    IPv4 = (@(Get-VMNetworkAdapter -VM $v | ForEach-Object { $_.IPAddresses } | Where-Object { $_ -match '^\d+\.\d+\.\d+\.\d+$' }) -join ' ') }
+            }
+        } catch {}
+        [pscustomobject]@{ '#' = $i; VM = $g.Name; Owner = $o; State = [string]$g.State; vCPU = $info.vCPU; MemGB = $info.MemGB; IPv4 = $info.IPv4; Uptime = $info.Uptime }
+    }
+}
+
+function Save-VMDetails([string]$VmName, [string]$VmOwner) {
+    Save "81_vm_$($VmName -replace '[^\w\-]', '_')" {
+        "==== $VmName  (owner $VmOwner)"
+        Invoke-Node $VmOwner -ArgList @($VmName) -Script {
+            param($n) $v = Get-VM -Name $n
+            $v | Format-List Name, State, Generation, Version, ProcessorCount, MemoryStartup, MemoryAssigned, DynamicMemoryEnabled, Uptime, Status, Path, ConfigurationLocation, AutomaticStartAction, AutomaticStopAction
+            "--- Network adapters"; Get-VMNetworkAdapter -VM $v | Format-Table Name, SwitchName, MacAddress, IPAddresses, Status -AutoSize
+            "--- VLAN"; Get-VMNetworkAdapterVlan -VM $v | Format-Table -AutoSize
+            "--- Disks"; Get-VMHardDiskDrive -VM $v | Format-Table ControllerType, ControllerNumber, ControllerLocation, Path -AutoSize
+            "--- Integration services"; Get-VMIntegrationService -VM $v | Format-Table Name, Enabled, PrimaryStatusDescription -AutoSize
+            "--- Checkpoints"; Get-VMSnapshot -VM $v | Format-Table Name, CreationTime -AutoSize
+        }
+        "--- Cluster group"; Get-ClusterGroup -Name $VmName -ErrorAction SilentlyContinue | Format-List Name, OwnerNode, State, Priority, FailoverThreshold, FailoverPeriod, AutoFailbackType
+        "--- Preferred owners"; Get-ClusterOwnerNode -Group $VmName -ErrorAction SilentlyContinue | Format-List
+    }
+}
+
+function Invoke-Migration {
+    if (-not (IsCluster)) { W "   No cluster on this node" DarkYellow; return }
+    Start-STSession
+    $up = @(Get-UpNodes)
+    if ($up.Count -lt 2) { W "   Need at least 2 Up nodes" DarkYellow; return }
+    W "`n[ VM migration test ]" Yellow
+    $list = @(Get-ClusterVMList)
+    if (-not $list) { W "   No clustered VMs. Create test VMs with option A, or add your VMs to the cluster." DarkYellow; return }
+    $list | Format-Table -AutoSize | Out-Host
+    $sel = Ask "VMs to test: numbers (e.g. 1,3) or A for all" 'A'
+    $pick = $(if ($sel -match '^[Aa]') { $list } else { $nums = $sel -split '[,\s]+' | Where-Object { $_ -match '^\d+$' } | ForEach-Object { [int]$_ }; $list | Where-Object { $nums -contains $_.'#' } })
+    if (-not $pick) { return }
+    $type = Ask "Migration type: L = Live, Q = Quick, B = both" 'L'
+    W "   Collecting VM details..." DarkGray
+    foreach ($v in $pick) { Save-VMDetails $v.VM $v.Owner }
+    # IPs for ping
+    $map = @{}
+    foreach ($v in $pick) { $ip = @("$($v.IPv4)" -split ' ' | Where-Object { $_ })[0]; if ($ip) { $map[$v.VM] = $ip } }
+    $noIp = @($pick | Where-Object { -not $map.ContainsKey($_.VM) })
+    if ($noIp) {
+        $extra = Ask "No IP seen for $(($noIp.VM) -join ', '). Enter VM=IP pairs to ping (e.g. VM01=10.1.1.5) or Enter to skip" ''
+        foreach ($pair in ($extra -split '[,\s]+' | Where-Object { $_ -match '=' })) { $kv = $pair -split '=', 2; $map[$kv[0]] = $kv[1] }
+    }
+    $pcsv = Join-Path $Global:ST_Dir ("82_migration_ping_{0}.csv" -f (Get-Date -Format 'HHmmss')); $stopf = "$pcsv.stop"
+    $job = $null
+    if ($map.Count) {
+        'Time,IP,OK' | Out-File $pcsv -Encoding utf8
+        $job = Start-Job -ArgumentList @($map.Values), $pcsv, $stopf -ScriptBlock {
+            param($ips, $csv, $stopf) $p = New-Object System.Net.NetworkInformation.Ping
+            while (-not (Test-Path $stopf)) {
+                foreach ($ip in $ips) { $ok = $false; try { $ok = ($p.Send($ip, 800).Status -eq 'Success') } catch {}; '{0},{1},{2}' -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss.fff'), $ip, $ok | Add-Content $csv }
+                Start-Sleep -Milliseconds 300
+            }
+        }
+        W "   Pinging: $(($map.GetEnumerator() | ForEach-Object { "$($_.Key)=$($_.Value)" }) -join ', ')" Cyan
+        Start-Sleep -Seconds 5
+    }
+    $types = @(); if ($type -match '[LlBb]') { $types += 'Live' }; if ($type -match '[QqBb]') { $types += 'Quick' }
+    $runs = @()
+    foreach ($v in $pick) {
+        foreach ($mt in $types) {
+            $from = (Get-ClusterGroup -Name $v.VM).OwnerNode.Name
+            $to = $up | Where-Object { $_ -ne $from } | Select-Object -First 1
+            foreach ($leg in @(@($from, $to), @($to, $from))) {
+                W ("   {0,-14} {1,-5} {2} -> {3}" -f $v.VM, $mt, $leg[0], $leg[1]) Cyan
+                Mark "MIGRATE $($v.VM) $mt $($leg[0])->$($leg[1])"
+                $s = Get-Date; $err = ''
+                try { Move-ClusterVirtualMachineRole -Name $v.VM -Node $leg[1] -MigrationType $mt -ErrorAction Stop | Out-Null } catch { $err = $_.Exception.Message.Split("`n")[0] }
+                $e = Get-Date
+                $runs += [pscustomobject]@{ VM = $v.VM; Type = $mt; From = $leg[0]; To = $leg[1]; Start = $s; End = $e; Seconds = [math]::Round(($e - $s).TotalSeconds, 1); Error = $err; IP = $map[$v.VM] }
+                Start-Sleep -Seconds 5
+            }
+        }
+    }
+    if ($job) { New-Item $stopf -ItemType File -Force | Out-Null; Wait-Job $job -Timeout 10 | Out-Null; Remove-Job $job -Force; Remove-Item $stopf -ErrorAction SilentlyContinue }
+    $pings = @(); if (Test-Path $pcsv) { $pings = @(Import-Csv $pcsv) }
+    $res = foreach ($r in $runs) {
+        $lost = ''; $gap = ''
+        if ($r.IP -and $pings) {
+            $w = @($pings | Where-Object { $_.IP -eq $r.IP -and ([datetime]$_.Time) -ge $r.Start.AddSeconds(-1) -and ([datetime]$_.Time) -le $r.End.AddSeconds(3) })
+            $lost = "$(@($w | Where-Object { $_.OK -ne 'True' }).Count)/$($w.Count)"
+            $mx = 0; $run = $null
+            foreach ($x in $w) { if ($x.OK -ne 'True') { if (-not $run) { $run = [datetime]$x.Time } ; $mx = [math]::Max($mx, (([datetime]$x.Time) - $run).TotalMilliseconds) } else { $run = $null } }
+            $gap = [int]$mx
+        }
+        [pscustomobject]@{ VM = $r.VM; Type = $r.Type; From = $r.From; To = $r.To; Seconds = $r.Seconds; 'Pings lost' = $lost; 'Longest loss ms' = $gap; Error = $r.Error }
+    }
+    $Global:ST_LMResults = $res
+    Save '80_migration' { $res | Format-Table -AutoSize }
+    $res | Format-Table -AutoSize | Out-Host
+}
+#endregion
+
+#region ---------- C. Cluster nodes: connect, scan all, consolidated report ----------
+function Get-SelfText {
+    if ($Global:ST_SelfText) { return $Global:ST_SelfText }
+    if ($Global:ST_ScriptPath -and (Test-Path $Global:ST_ScriptPath)) { $Global:ST_SelfText = Get-Content $Global:ST_ScriptPath -Raw }
+    else { try { $Global:ST_SelfText = (Invoke-WebRequest -Uri $Global:ST_Url -UseBasicParsing).Content } catch {} }
+    return $Global:ST_SelfText
+}
+
+function Invoke-Node {
+    param([string]$Node, [scriptblock]$Script, [object[]]$ArgList = @())
+    if (-not $Node -or $Node -eq $env:COMPUTERNAME -or $Node -eq '.') { return (& $Script @ArgList) }
+    $p = @{ ComputerName = $Node; ScriptBlock = $Script; ArgumentList = $ArgList; ErrorAction = 'Stop' }
+    if ($Global:ST_Cred) { $p.Credential = $Global:ST_Cred }
+    return (Invoke-Command @p)
+}
+
+function New-STSession([string]$Node) {
+    $p = @{ ComputerName = $Node; ErrorAction = 'Stop' }
+    if ($Global:ST_Cred) { $p.Credential = $Global:ST_Cred }
+    return (New-PSSession @p)
+}
+
+function Get-SharedFolder([switch]$NoPrompt) {
+    if ($Global:ST_Share -and (Test-Path $Global:ST_Share)) { return $Global:ST_Share }
+    $csv = Get-ChildItem 'C:\ClusterStorage' -Directory -ErrorAction SilentlyContinue | Select-Object -First 1
+    $def = $(if ($csv) { Join-Path $csv.FullName 'SystemTest' } else { '' })
+    $s = $(if ($NoPrompt) { $def } else { Ask "Shared folder visible to ALL nodes (a CSV path or \\server\share)" $def })
+    if (-not $s) { return $null }
+    try { New-Item -ItemType Directory -Force -Path $s -ErrorAction Stop | Out-Null; $Global:ST_Share = $s; return $s } catch { W "   Cannot use $s : $($_.Exception.Message)" Red; return $null }
+}
+
+function Connect-ClusterNodes([string[]]$Nodes, [switch]$NoPrompt) {
+    Start-STSession
+    W "`n[ Connect nodes ]" Yellow
+    if (-not $Nodes) {
+        if (IsCluster) { $Nodes = @(Get-ClusterNode | ForEach-Object { $_.Name }); W "   Cluster $((Get-Cluster).Name): $($Nodes -join ', ')" }
+        else { $Nodes = @((Ask "Node names / IPs (comma separated)" $env:COMPUTERNAME) -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ }) }
+    }
+    $ok = @()
+    foreach ($n in $Nodes) {
+        if ($n -eq $env:COMPUTERNAME) { $ok += $n; W "   $n : this node" Green; continue }
+        $r = $null; $err = ''
+        for ($try = 1; $try -le 3 -and -not $r; $try++) {
+            try { $r = Invoke-Node $n { $env:COMPUTERNAME } } catch { $err = $_.Exception.Message.Split("`n")[0] }
+            if ($r) { break }
+            if ($err -match 'TrustedHosts' -and -not $NoPrompt -and (YesNo "   $n is not trusted for WinRM. Add it to this machine's TrustedHosts?" 'Y')) {
+                Set-Item WSMan:\localhost\Client\TrustedHosts -Value $n -Concatenate -Force; continue
+            }
+            if ($err -match '(?i)access|denied|logon|credential|authenticat|TrustedHosts' -and -not $NoPrompt) {
+                W "   $n : $err" DarkYellow
+                $Global:ST_Cred = Get-Credential -Message "Administrator credentials for cluster nodes (DOMAIN\user)"
+                if (-not $Global:ST_Cred) { break }
+                continue
+            }
+            break
+        }
+        if ($r) { $ok += $n; W "   $n : connected via PowerShell remoting$(if ($Global:ST_Cred) { " as $($Global:ST_Cred.UserName)" })" Green }
+        else { W "   $n : NOT reachable - $err" Red }
+    }
+    $Global:ST_Nodes = $ok
+    Mark "Nodes connected: $($ok -join ', ')"
+    return $ok
+}
+
+$Global:ST_NodeFacts = {
+    $cs = Get-CimInstance Win32_ComputerSystem; $b = Get-CimInstance Win32_BIOS; $os = Get-CimInstance Win32_OperatingSystem; $cpu = @(Get-CimInstance Win32_Processor)
+    $ubr = $(try { (Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion' -ErrorAction Stop).UBR } catch { '' })
+    $mp = @(Get-CimInstance -Namespace root\wmi -ClassName MPIO_DISK_INFO -ErrorAction SilentlyContinue | ForEach-Object { $_.DriveInfo })
+    $fcp = @(Get-CimInstance -Namespace root\wmi -ClassName MSFC_FibrePortHBAAttributes -ErrorAction SilentlyContinue)
+    $fca = @(Get-CimInstance -Namespace root\wmi -ClassName MSFC_FCAdapterHBAAttributes -ErrorAction SilentlyContinue)
+    $nic = @(Get-NetAdapter -Physical -ErrorAction SilentlyContinue)
+    [pscustomobject]@{
+        Node = $env:COMPUTERNAME; Model = "$($cs.Manufacturer) $($cs.Model)".Trim(); Serial = "$($b.SerialNumber)".Trim(); BIOS = $b.SMBIOSBIOSVersion
+        OS = "$($os.Caption) $($os.BuildNumber).$ubr"; CPU = "$($cpu[0].Name.Trim()) x$($cpu.Count)"; Cores = [int](($cpu | Measure-Object NumberOfCores -Sum).Sum)
+        MemGB = [math]::Round($cs.TotalPhysicalMemory / 1GB); DIMMs = @(Get-CimInstance Win32_PhysicalMemory).Count
+        Disks = @(Get-PhysicalDisk -ErrorAction SilentlyContinue).Count
+        NICs = $nic.Count; NICsUp = @($nic | Where-Object { $_.Status -eq 'Up' }).Count
+        NICDriver = (@($nic | ForEach-Object { "$($_.InterfaceDescription -replace ' #\d+$','') $($_.DriverVersion)" }) | Sort-Object -Unique) -join '; '
+        FCPorts = $fcp.Count; FCOnline = @($fcp | Where-Object { $_.Attributes.PortState -eq 2 }).Count
+        HBA = (@($fca | ForEach-Object { "$($_.Model) fw $($_.FirmwareVersion) drv $($_.DriverVersion)" }) | Sort-Object -Unique) -join '; '
+        MPIODisks = $mp.Count; SinglePath = @($mp | Where-Object { $_.NumberPaths -lt 2 }).Count
+        DevicesNotOK = @(Get-PnpDevice -ErrorAction SilentlyContinue | Where-Object { $_.Status -ne 'OK' -and $_.Present }).Count
+        WHEA24h = @(Get-WinEvent -FilterHashtable @{ LogName = 'System'; ProviderName = 'Microsoft-Windows-WHEA-Logger'; StartTime = (Get-Date).AddDays(-1) } -ErrorAction SilentlyContinue).Count
+        SecureBoot = $(try { [string](Confirm-SecureBootUEFI) } catch { 'n/a' })
+        PowerPlan = ((powercfg /getactivescheme) -replace '^.*\((.*)\).*$', '$1')
+        Hotfixes = (@(Get-HotFix -ErrorAction SilentlyContinue | ForEach-Object { $_.HotFixID }) | Sort-Object) -join ' '
+    }
+}
+
+function Invoke-ClusterScan([switch]$NoPrompt) {
+    Start-STSession
+    if (-not $Global:ST_Nodes) { [void](Connect-ClusterNodes -NoPrompt:$NoPrompt) }
+    $nodes = @($Global:ST_Nodes); if (-not $nodes) { return }
+    W "`n[ Scan all nodes: $($nodes -join ', ') ]" Yellow
+    if (-not (Test-Path (Join-Path $Global:ST_Dir '01_system.txt'))) { Invoke-Inventory; Invoke-StoragePaths -NoMove }
+    $self = Get-SelfText
+    $root = Join-Path $Global:ST_Dir 'nodes'; New-Item -ItemType Directory -Force -Path $root | Out-Null
+    $facts = @()
+    foreach ($n in $nodes) {
+        W "   >> $n" Cyan
+        try { $facts += (Invoke-Node $n $Global:ST_NodeFacts | Select-Object * -ExcludeProperty PSComputerName, RunspaceId, PSShowComputerName); W "      facts collected" Green }
+        catch { W "      facts failed: $($_.Exception.Message.Split("`n")[0])" Red; continue }
+        if ($n -eq $env:COMPUTERNAME) { continue }
+        if (-not $self) { W "      script text unavailable - detailed remote inventory skipped" DarkYellow; continue }
+        try {
+            $sess = New-STSession $n
+            $zip = Invoke-Command -Session $sess -ArgumentList $self -ScriptBlock {
+                param($t)
+                $env:ST_NOMENU = '1'
+                . ([scriptblock]::Create($t))
+                $Global:ST_Dir = $null
+                & { Start-STSession; Invoke-Inventory; Invoke-StoragePaths -NoMove; Write-Report } *> $null
+                try { Stop-Transcript | Out-Null } catch {}
+                Compress-Archive -Path (Join-Path $Global:ST_Dir '*') -DestinationPath "$Global:ST_Dir.zip" -Force
+                "$Global:ST_Dir.zip"
+            }
+            $dest = Join-Path $root "$n.zip"
+            Copy-Item -FromSession $sess -Path $zip -Destination $dest -Force
+            Expand-Archive -Path $dest -DestinationPath (Join-Path $root $n) -Force
+            Remove-PSSession $sess
+            W "      detailed inventory collected -> nodes\$n" Green
+        } catch { W "      detailed remote inventory failed: $($_.Exception.Message.Split("`n")[0])" Red }
+    }
+    $Global:ST_ClusterFacts = $facts
+    Write-ClusterReport
+}
+
+function Get-WatchSummary([switch]$Quiet) {
+    $share = $Global:ST_Share; if (-not $share) { $share = Get-SharedFolder -NoPrompt }
+    if (-not $share) { return $null }
+    $ev = Join-Path $share 'watch\events.csv'
+    if (-not (Test-Path $ev)) { if (-not $Quiet) { W "   No watch events in $share\watch" DarkYellow }; return $null }
+    $e = @(Import-Csv $ev)
+    $vm = @()
+    foreach ($grp in ($e | Where-Object { $_.Object -eq 'VM' -and $_.Note -ne 'baseline' } | Group-Object Name)) {
+        $down = $null
+        foreach ($x in ($grp.Group | Sort-Object Time)) {
+            $t = [datetime]$x.Time
+            if ($x.State -ne 'Online') { if (-not $down) { $down = $t } }
+            elseif ($down) { $vm += [pscustomobject]@{ VM = $grp.Name; Down = $down.ToString('HH:mm:ss'); Up = $t.ToString('HH:mm:ss'); 'Outage s' = [math]::Round(($t - $down).TotalSeconds, 1); 'Online on' = $x.Owner }; $down = $null }
+            else { $vm += [pscustomobject]@{ VM = $grp.Name; Down = '-'; Up = $t.ToString('HH:mm:ss'); 'Outage s' = 0; 'Online on' = "$($x.Owner) (moved)" } }
+        }
+        if ($down) { $vm += [pscustomobject]@{ VM = $grp.Name; Down = $down.ToString('HH:mm:ss'); Up = 'not yet'; 'Outage s' = ''; 'Online on' = '' } }
+    }
+    $nodes = @($e | Where-Object { $_.Object -eq 'Node' -and $_.Note -ne 'baseline' } | Select-Object Time, Name, State, Observer)
+    $lead = @($e | Where-Object { $_.Object -in 'Leader', 'Watcher' } | Select-Object Time, Observer, Object, State, Note)
+    $sum = [pscustomobject]@{ VM = $vm; Nodes = $nodes; Leader = $lead; File = $ev; Events = $e.Count }
+    $Global:ST_WatchSummary = $sum
+    if (-not $Quiet) {
+        Start-STSession
+        Save '63_cluster_watch_summary' {
+            "Events file: $ev   ($($e.Count) events)"
+            "--- Node state changes"; $nodes | Format-Table -AutoSize
+            "--- VM outages / moves"; $vm | Format-Table -AutoSize
+            "--- Watcher / leader timeline (controller hand-over)"; $lead | Format-Table -AutoSize
+        }
+        Get-Content (Join-Path $Global:ST_Dir '63_cluster_watch_summary.txt') | Out-Host
+    }
+    return $sum
+}
+
+function Write-ClusterReport {
+    Start-STSession
+    $f = @($Global:ST_ClusterFacts)
+    $r = New-Object System.Collections.Generic.List[string]
+    $r.Add('=' * 100); $r.Add("  CLUSTER CONSOLIDATED REPORT   $(if (IsCluster) { (Get-Cluster).Name })   Generated $(Get-Date) on $env:COMPUTERNAME   v$Global:ST_Version"); $r.Add('=' * 100)
+    if ($f) {
+        $r.Add(''); $r.Add('[ NODES ]')
+        ($f | Format-Table Node, Model, Serial, BIOS, CPU, Cores, MemGB, DIMMs, Disks -AutoSize | Out-String -Width 250).Split("`n") | Where-Object { $_.Trim() } | ForEach-Object { $r.Add('  ' + $_.TrimEnd()) }
+        $r.Add('')
+        ($f | Format-Table Node, OS, NICsUp, NICs, FCOnline, FCPorts, MPIODisks, SinglePath, DevicesNotOK, WHEA24h, SecureBoot, PowerPlan -AutoSize | Out-String -Width 250).Split("`n") | Where-Object { $_.Trim() } | ForEach-Object { $r.Add('  ' + $_.TrimEnd()) }
+        $r.Add(''); $r.Add('[ CONSISTENCY ACROSS NODES ]  (values that differ between nodes)')
+        $diff = 0
+        foreach ($p in 'Model', 'BIOS', 'OS', 'CPU', 'Cores', 'MemGB', 'DIMMs', 'Disks', 'NICs', 'NICDriver', 'FCPorts', 'HBA', 'SecureBoot', 'PowerPlan') {
+            $vals = @($f | ForEach-Object { "$($_.$p)" } | Sort-Object -Unique)
+            if ($vals.Count -gt 1) { $diff++; $r.Add("  $p :"); foreach ($x in $f) { $r.Add(("     {0,-18} {1}" -f $x.Node, $x.$p)) } }
+        }
+        $allHf = @($f | ForEach-Object { "$($_.Hotfixes)" -split ' ' } | Where-Object { $_ } | Sort-Object -Unique)
+        foreach ($x in $f) { $have = "$($x.Hotfixes)" -split ' '; $miss = @($allHf | Where-Object { $have -notcontains $_ }); if ($miss) { $diff++; $r.Add("  Updates missing on $($x.Node): $($miss -join ', ')") } }
+        if (-not $diff) { $r.Add('  No differences found in the compared values.') }
+        foreach ($x in $f) { if ($x.SinglePath -gt 0) { $r.Add("  Note: $($x.Node) has $($x.SinglePath) MPIO disk(s) with a single path") } }
+    }
+    $ws = Get-WatchSummary -Quiet
+    if ($ws) {
+        $r.Add(''); $r.Add("[ CLUSTER WATCH ]  $($ws.Events) events  ($($ws.File))")
+        foreach ($x in $ws.Nodes) { $r.Add("  $($x.Time)  node $($x.Name) -> $($x.State)   (seen by $($x.Observer))") }
+        ($ws.VM | Format-Table -AutoSize | Out-String -Width 200).Split("`n") | Where-Object { $_.Trim() } | ForEach-Object { $r.Add('  ' + $_.TrimEnd()) }
+        foreach ($x in @($ws.Leader | Where-Object { $_.State -in 'Takeover', 'Started' })) { $r.Add("  $($x.Time)  $($x.Object) $($x.State) on $($x.Observer) $($x.Note)") }
+    }
+    foreach ($fo in @($Global:ST_Failover)) { if ($fo) { $r.Add(''); $r.Add("[ FAILOVER: $($fo.Label) ]"); ($fo.Results | Format-Table -AutoSize | Out-String -Width 200).Split("`n") | Where-Object { $_.Trim() } | ForEach-Object { $r.Add('  ' + $_.TrimEnd()) } } }
+    foreach ($g in @($Global:ST_Guided)) { if ($g) { $r.Add(''); $r.Add("[ GUIDED TEST: $($g.Title) ]"); ($g.Rows | Format-Table Step, Detection, Seconds, 'State after' -AutoSize | Out-String -Width 220).Split("`n") | Where-Object { $_.Trim() } | ForEach-Object { $r.Add('  ' + $_.TrimEnd()) } } }
+    if ($Global:ST_LMResults) { $r.Add(''); $r.Add('[ VM MIGRATION ]'); ($Global:ST_LMResults | Format-Table -AutoSize | Out-String -Width 200).Split("`n") | Where-Object { $_.Trim() } | ForEach-Object { $r.Add('  ' + $_.TrimEnd()) } }
+    $nd = Join-Path $Global:ST_Dir 'nodes'
+    if (Test-Path $nd) { $r.Add(''); $r.Add("  Per-node detailed inventories: $nd\<node>\") }
+    $file = Join-Path $Global:ST_Dir 'CLUSTER_REPORT.txt'
+    $r | Out-File $file -Encoding utf8
+    $share = $Global:ST_Share; if (-not $share) { $share = Get-SharedFolder -NoPrompt }
+    if ($share) { try { $rd = Join-Path $share 'reports'; New-Item -ItemType Directory -Force -Path $rd | Out-Null; Copy-Item $file (Join-Path $rd ("CLUSTER_REPORT_{0}_{1}.txt" -f $env:COMPUTERNAME, (Get-Date -Format 'yyyyMMdd_HHmm'))) -Force } catch {} }
+    W "`n   Cluster report: $file" Green
+    Get-Content $file | Out-Host
+}
+#endregion
+
+#region ---------- W. Resilient cluster watch (runs on every node, leader takeover) ----------
+$Global:ST_WatcherCode = @'
+param([string]$Share)
+$me = $env:COMPUTERNAME
+$ev = Join-Path $Share 'events.csv'; $lead = Join-Path $Share 'leader.txt'; $stop = Join-Path $Share 'STOP'; $alive = Join-Path $Share "alive_$me.txt"
+function Log($obj, $name, $state, $owner, $note) {
+    $line = '{0},{1},{2},{3},{4},{5},{6}' -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss.fff'), $me, $obj, $name, $state, $owner, $note
+    for ($i = 0; $i -lt 10; $i++) { try { Add-Content -Path $ev -Value $line -ErrorAction Stop; break } catch { Start-Sleep -Milliseconds 150 } }
+}
+for ($i = 0; $i -lt 60 -and -not (Test-Path $Share); $i++) { Start-Sleep -Seconds 5 }
+if (-not (Test-Path $ev)) { 'Time,Observer,Object,Name,State,Owner,Note' | Set-Content $ev }
+Import-Module FailoverClusters -ErrorAction SilentlyContinue
+Log 'Watcher' $me 'Started' '' ''
+$isLeader = $false; $prevN = @{}; $prevG = @{}
+while (-not (Test-Path $stop)) {
+    try { (Get-Date).ToString('o') | Set-Content $alive -ErrorAction Stop } catch {}
+    $l = $null; try { $l = Get-Content $lead -ErrorAction Stop } catch {}
+    $leaderName = $null; $leaderTime = [datetime]::MinValue
+    if ($l) { $p = "$l" -split '\|'; $leaderName = $p[0]; if ($p.Count -gt 1) { [void][datetime]::TryParse($p[1], [ref]$leaderTime) } }
+    $stale = ((Get-Date) - $leaderTime).TotalSeconds -gt 12
+    if ($leaderName -eq $me -or $stale) {
+        if (-not $isLeader) { $isLeader = $true; $prevN = @{}; $prevG = @{}; Log 'Leader' $me 'Takeover' '' $(if ($leaderName -and $leaderName -ne $me) { "previous=$leaderName" } else { '' }) }
+        try { "$me|$((Get-Date).ToString('o'))" | Set-Content $lead -ErrorAction Stop } catch {}
+        try {
+            foreach ($n in (Get-ClusterNode -ErrorAction Stop)) { $s = [string]$n.State; if ($prevN[$n.Name] -ne $s) { Log 'Node' $n.Name $s '' $(if ($prevN.ContainsKey($n.Name)) { '' } else { 'baseline' }); $prevN[$n.Name] = $s } }
+            foreach ($g in (Get-ClusterGroup -ErrorAction Stop | Where-Object { $_.GroupType -eq 'VirtualMachine' })) {
+                $s = "$([string]$g.State)|$($g.OwnerNode.Name)"
+                if ($prevG[$g.Name] -ne $s) { Log 'VM' $g.Name ([string]$g.State) $g.OwnerNode.Name $(if ($prevG.ContainsKey($g.Name)) { '' } else { 'baseline' }); $prevG[$g.Name] = $s }
+            }
+        } catch { Log 'Error' $me 'Poll' '' ($_.Exception.Message -replace '[,\r\n]', ' ') }
+    } elseif ($isLeader) { $isLeader = $false; Log 'Leader' $me 'Yield' '' "to $leaderName" }
+    Start-Sleep -Seconds 2
+}
+Log 'Watcher' $me 'Stopped' '' ''
+'@
+
+function Start-ClusterWatch {
+    if (-not (IsCluster)) { W "   Cluster watch needs a failover cluster" DarkYellow; return }
+    Start-STSession
+    $share = Get-SharedFolder; if (-not $share) { return }
+    $wdir = Join-Path $share 'watch'; New-Item -ItemType Directory -Force -Path $wdir | Out-Null
+    Remove-Item (Join-Path $wdir 'STOP') -ErrorAction SilentlyContinue
+    $wfile = Join-Path $wdir 'watcher.ps1'
+    $Global:ST_WatcherCode | Set-Content $wfile -Encoding utf8
+    if ($share -like '\\*') { W "   Note: with a UNC share the nodes' computer accounts need write access to it." DarkYellow }
+    if (-not $Global:ST_Nodes) { [void](Connect-ClusterNodes) }
+    foreach ($n in $Global:ST_Nodes) {
+        try {
+            Invoke-Node $n -ArgList @($wfile, $wdir) -Script {
+                param($f, $d)
+                $a = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$f`" -Share `"$d`""
+                $t = New-ScheduledTaskTrigger -AtStartup
+                $p = New-ScheduledTaskPrincipal -UserId 'SYSTEM' -LogonType ServiceAccount -RunLevel Highest
+                $s = New-ScheduledTaskSettingsSet -ExecutionTimeLimit ([TimeSpan]::Zero) -RestartCount 999 -RestartInterval (New-TimeSpan -Minutes 1) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable
+                Register-ScheduledTask -TaskName 'SystemTest-ClusterWatch' -Action $a -Trigger $t -Principal $p -Settings $s -Force | Out-Null
+                Start-ScheduledTask -TaskName 'SystemTest-ClusterWatch'
+            }
+            W "   $n : watcher running (restarts automatically after a reboot)" Green
+        } catch { W "   $n : could not start watcher - $($_.Exception.Message.Split("`n")[0])" Red }
+    }
+    Mark "Cluster watch STARTED  share=$wdir"
+    W "   Events: $wdir\events.csv   (any node can show status or the summary: option W)" Cyan
+}
+
+function Show-ClusterWatch {
+    $share = Get-SharedFolder; if (-not $share) { return }
+    $wdir = Join-Path $share 'watch'
+    if (-not (Test-Path (Join-Path $wdir 'events.csv'))) { W "   Watch not started (no events in $wdir)" DarkYellow; return }
+    W "   Live view - Q to stop" DarkGray
+    while ($true) {
+        Clear-Host
+        $l = Get-Content (Join-Path $wdir 'leader.txt') -ErrorAction SilentlyContinue
+        W "[ Cluster watch ]  $wdir" Yellow
+        W "   Leader: $l"
+        foreach ($a in (Get-ChildItem $wdir -Filter 'alive_*.txt' -ErrorAction SilentlyContinue)) {
+            $age = [int]((Get-Date) - $a.LastWriteTime).TotalSeconds
+            W ("   {0,-20} last heartbeat {1,4}s ago" -f ($a.BaseName -replace '^alive_', ''), $age) $(if ($age -lt 15) { 'Green' } else { 'Red' })
+        }
+        W "`n   Latest events:" Cyan
+        Get-Content (Join-Path $wdir 'events.csv') -Tail 22 | ForEach-Object { W "   $_" }
+        $end = (Get-Date).AddSeconds(3); $stop = $false
+        while ((Get-Date) -lt $end) { try { if ([Console]::KeyAvailable -and [Console]::ReadKey($true).Key -eq 'Q') { $stop = $true; break } } catch {}; Start-Sleep -Milliseconds 200 }
+        if ($stop) { break }
+    }
+}
+
+function Stop-ClusterWatch {
+    $share = Get-SharedFolder; if (-not $share) { return }
+    $wdir = Join-Path $share 'watch'
+    New-Item (Join-Path $wdir 'STOP') -ItemType File -Force | Out-Null
+    W "   Stop signal written - waiting for watchers..." DarkGray
+    Start-Sleep -Seconds 6
+    if (-not $Global:ST_Nodes) { [void](Connect-ClusterNodes) }
+    foreach ($n in $Global:ST_Nodes) {
+        try { Invoke-Node $n { Stop-ScheduledTask -TaskName 'SystemTest-ClusterWatch' -ErrorAction SilentlyContinue; Unregister-ScheduledTask -TaskName 'SystemTest-ClusterWatch' -Confirm:$false -ErrorAction SilentlyContinue }; W "   $n : watcher removed" Green }
+        catch { W "   $n : $($_.Exception.Message.Split("`n")[0])" Red }
+    }
+    Mark 'Cluster watch STOPPED'
+    [void](Get-WatchSummary)
+}
+
+function Invoke-ClusterMenu {
+    W "`n[ Cluster - all nodes ]" Yellow
+    W "    1. Connect all nodes (asks for credentials if needed)"
+    W "    2. Scan all nodes + consolidated report (inventory, consistency check, storage paths)"
+    W "    3. Write consolidated report now"
+    $c = Read-Host "   Select"
+    switch ($c) { '1' { [void](Connect-ClusterNodes) } '2' { Invoke-ClusterScan } '3' { Write-ClusterReport } }
+}
+
+function Invoke-WatchMenu {
+    W "`n[ Cluster watch - keeps monitoring even if this node goes down ]" Yellow
+    W "   A watcher runs on every node; one is leader and logs node/VM state to the shared folder." DarkGray
+    W "   If the leader node fails, another node takes over within ~12 s. Watchers restart after a reboot." DarkGray
+    W "    1. Start watch on all nodes"
+    W "    2. Live status"
+    W "    3. Summary (from any node)"
+    W "    4. Stop watch and summarise"
+    $c = Read-Host "   Select"
+    switch ($c) { '1' { Start-ClusterWatch } '2' { Show-ClusterWatch } '3' { [void](Get-WatchSummary) } '4' { Stop-ClusterWatch } }
+}
+#endregion
+
 #region ---------- Report & collect ----------
 function Get-Ctr($sum, [string]$pattern) { return ($sum | Where-Object { $_.Counter -match $pattern } | Select-Object -First 1) }
 
@@ -1095,7 +1634,8 @@ function Write-Report {
         foreach ($ne in @($fo.Nodes)) { $r.Add("  $($ne.Time)  node $($ne.Node) -> $($ne.State)") }
         ($fo.Results | Format-Table -AutoSize | Out-String -Width 200).Split("`n") | Where-Object { $_.Trim() } | ForEach-Object { $r.Add('  ' + $_.TrimEnd()) }
     }
-    if ($Global:ST_LMResults) { $r.Add(''); $r.Add('[ LIVE MIGRATION ]'); ($Global:ST_LMResults | Format-Table -AutoSize | Out-String -Width 200).Split("`n") | Where-Object { $_.Trim() } | ForEach-Object { $r.Add('  ' + $_.TrimEnd()) } }
+    foreach ($g in @($Global:ST_Guided)) { if ($g) { $r.Add(''); $r.Add("[ GUIDED TEST: $($g.Title) ]"); ($g.Rows | Format-Table Step, Detection, Seconds, 'State after' -AutoSize | Out-String -Width 220).Split("`n") | Where-Object { $_.Trim() } | ForEach-Object { $r.Add('  ' + $_.TrimEnd()) } } }
+    if ($Global:ST_LMResults) { $r.Add(''); $r.Add('[ VM MIGRATION ]'); ($Global:ST_LMResults | Format-Table -AutoSize | Out-String -Width 200).Split("`n") | Where-Object { $_.Trim() } | ForEach-Object { $r.Add('  ' + $_.TrimEnd()) } }
     $red = Get-ChildItem $Global:ST_Dir -Filter '60_RED_*.txt' -ErrorAction SilentlyContinue
     if ($red) { $r.Add(''); $r.Add('[ REDUNDANCY TESTS CAPTURED ]'); Get-Content (Join-Path $Global:ST_Dir '00_timeline.txt') | Where-Object { $_ -match ' RED ' } | ForEach-Object { $r.Add('  ' + $_) } }
     $r.Add(''); $r.Add("  Detailed files: $Global:ST_Dir")
@@ -1114,9 +1654,12 @@ function Invoke-Collect {
         try { wevtutil epl $l (Join-Path $Global:ST_Dir "91_$n.evtx") 2>$null } catch {}
     }
     Write-Report
+    if ($Global:ST_ClusterFacts -or $Global:ST_WatchSummary) { Write-ClusterReport }
     try { Stop-Transcript | Out-Null } catch {}
     $zip = "$Global:ST_Dir.zip"
+    if ($Global:ST_Share) { try { $rd = Join-Path $Global:ST_Share 'reports'; New-Item -ItemType Directory -Force -Path $rd | Out-Null } catch {} }
     Compress-Archive -Path (Join-Path $Global:ST_Dir '*') -DestinationPath $zip -Force
+    if ($Global:ST_Share) { try { Copy-Item $zip (Join-Path $Global:ST_Share 'reports') -Force; W "   Copy in shared folder: $(Join-Path $Global:ST_Share 'reports')" Green } catch {} }
     W "   ZIP: $zip" Green
     try { Start-Transcript -Path (Join-Path $Global:ST_Dir '00_transcript.txt') -Append | Out-Null } catch {}
     if (-not $env:ST_NOMENU) { try { Start-Process explorer.exe $Global:ST_Root } catch {} }
@@ -1132,6 +1675,7 @@ function Invoke-FullTest {
     $loadMin = AskInt "Combined load duration (minutes)" 30
     $doVal   = $false; if (IsCluster) { $doVal = YesNo "Run cluster validation (non-disruptive)?" 'Y' }
     $doNet   = YesNo "Run network test? (needs option 3 RECEIVER running on the other node)" 'N'
+    $doScan  = $false; if (IsCluster) { $doScan = YesNo "Also scan ALL cluster nodes and build a consolidated report?" 'Y' }
     $doBmc   = $false
     if (-not $Global:ST_Bmc) { $doBmc = Connect-Bmc } else { $doBmc = $true }
     $eta = [math]::Ceiling((5 * @($sz.Targets).Count * ($diskSec + 15)) / 60) + $loadMin + 5 + $(if ($doVal) { 5 } else { 0 })
@@ -1148,6 +1692,7 @@ function Invoke-FullTest {
     Invoke-Load -Minutes $loadMin -NoPrompt
     if ($doBmc) { Get-BmcSnapshot -Tag 'after_load' }
     Invoke-HealthCheck -Tag 'final' -Since $t0
+    if ($doScan) { Invoke-ClusterScan }
     Mark 'FULL TEST END'
     Invoke-Collect
     W "`n   FULL TEST COMPLETE in $([math]::Round(((Get-Date) - $t0).TotalMinutes)) min" Green
@@ -1170,13 +1715,15 @@ function Show-Menu {
     W '    [4]  Disk performance (DiskSpd, local + CSV)'
     W '    [5]  Combined CPU + memory + disk load (auto sized)'
     W '    [6]  Ping monitor (outage timing during failover tests)'
-    W '    [7]  Redundancy test helper (PSU / disk / FC / NIC / node)'
-    W '    [8]  Live migration / drain timing'
+    W '    [7]  Redundancy tests - guided auto-detect (MPIO/FC, NIC, PSU, disk) + manual list'
+    W '    [8]  VM migration - pick VMs, VM details, ping loss per migration'
     W '    [9]  Cluster validation (non-disruptive)'
     W '    [A]  Test VMs - create / remove (disk-less, for migration & failover tests)'
     W '    [F]  Failover timing monitor (run on the node that stays up)'
     W '    [B]  BMC / Redfish - hardware event log, PSU, fans, temperatures, power'
     W '    [S]  Storage paths - FC ports, MPIO paths per LUN, CSV move timing'
+    W '    [C]  Cluster - connect all nodes (with credentials), scan all, consolidated report'
+    W '    [W]  Cluster watch - monitoring on every node, survives node failure, auto-restart'
     W '    [R]  Report now      [Z]  Collect logs & zip      [T]  Download tools'
     W '    [0]  Exit'
     W ''
@@ -1210,6 +1757,8 @@ function Start-SystemTest {
             '^[Ff]$' { Invoke-FailoverMonitor }
             '^[Bb]$' { Invoke-BmcMenu }
             '^[Ss]$' { Invoke-StoragePaths }
+            '^[Cc]$' { Invoke-ClusterMenu }
+            '^[Ww]$' { Invoke-WatchMenu }
             '^[Rr]$' { Write-Report }
             '^[Zz]$' { Invoke-Collect }
             '^[Tt]$' { Get-Tools }
