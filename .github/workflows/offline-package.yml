@@ -1,0 +1,91 @@
+name: Build offline package
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - 'SystemTest.ps1'
+      - 'Start-SystemTest.cmd'
+      - 'README.md'
+      - '.github/workflows/offline-package.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Syntax check (PowerShell parser)
+        shell: powershell
+        run: |
+          $errors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile("$PWD\SystemTest.ps1", [ref]$null, [ref]$errors) | Out-Null
+          if ($errors) { $errors | Format-List; throw "SystemTest.ps1 has syntax errors" }
+          Write-Host "Syntax OK"
+
+      - name: Download tools (DiskSpd, NTttcp)
+        shell: pwsh
+        run: |
+          $pkg = "pkg\SystemTest"; $tools = "$pkg\tools"
+          New-Item -ItemType Directory -Force -Path $tools, tmp | Out-Null
+          $h = @{ Authorization = "Bearer $env:GH_TOKEN"; 'User-Agent' = 'SystemTest' }
+
+          # DiskSpd
+          $rel = Invoke-RestMethod "https://api.github.com/repos/microsoft/diskspd/releases/latest" -Headers $h
+          $a = $rel.assets | Where-Object name -match '(?i)\.zip$' | Select-Object -First 1
+          Invoke-WebRequest $a.browser_download_url -OutFile tmp\diskspd.zip
+          Expand-Archive tmp\diskspd.zip tmp\diskspd -Force
+          $exe = Get-ChildItem tmp\diskspd -Recurse -Filter diskspd.exe | Where-Object FullName -match '(?i)amd64|x64' | Select-Object -First 1
+          Copy-Item $exe.FullName "$tools\diskspd.exe"
+          Invoke-WebRequest "https://raw.githubusercontent.com/microsoft/diskspd/master/LICENSE" -OutFile "$tools\LICENSE-DiskSpd.txt"
+          "DiskSpd $($rel.tag_name)" | Add-Content "$tools\VERSIONS.txt"
+
+          # NTttcp
+          $rel = Invoke-RestMethod "https://api.github.com/repos/microsoft/ntttcp/releases/latest" -Headers $h
+          $a = $rel.assets | Where-Object name -match '(?i)ntttcp.*\.exe$' | Select-Object -First 1
+          if ($a) { Invoke-WebRequest $a.browser_download_url -OutFile "$tools\ntttcp.exe" }
+          else {
+            $a = $rel.assets | Where-Object name -match '(?i)\.zip$' | Select-Object -First 1
+            Invoke-WebRequest $a.browser_download_url -OutFile tmp\ntttcp.zip
+            Expand-Archive tmp\ntttcp.zip tmp\ntttcp -Force
+            $exe = Get-ChildItem tmp\ntttcp -Recurse -Filter ntttcp.exe | Where-Object FullName -match '(?i)amd64|x64' | Select-Object -First 1
+            if (-not $exe) { $exe = Get-ChildItem tmp\ntttcp -Recurse -Filter ntttcp.exe | Select-Object -First 1 }
+            Copy-Item $exe.FullName "$tools\ntttcp.exe"
+          }
+          $lic = (Invoke-RestMethod "https://api.github.com/repos/microsoft/ntttcp/license" -Headers $h).download_url
+          Invoke-WebRequest $lic -OutFile "$tools\LICENSE-NTttcp.txt"
+          "NTttcp $($rel.tag_name)" | Add-Content "$tools\VERSIONS.txt"
+
+          Get-ChildItem $tools | Format-Table Name, Length
+
+      - name: Assemble package
+        shell: pwsh
+        run: |
+          $pkg = "pkg\SystemTest"
+          Copy-Item SystemTest.ps1, Start-SystemTest.cmd, README.md, LICENSE $pkg
+          @(
+            'Tools in this folder are used offline by SystemTest.ps1:'
+            '  diskspd.exe   - Microsoft DiskSpd (MIT License, see LICENSE-DiskSpd.txt)'
+            '  ntttcp.exe    - Microsoft NTttcp  (MIT License, see LICENSE-NTttcp.txt)'
+            ''
+            'Optional: Sysinternals Coreinfo64.exe (CPU topology / virtualization features).'
+            'Sysinternals licensing does not allow redistribution, so it is not bundled.'
+            'Download it from https://learn.microsoft.com/sysinternals/downloads/coreinfo'
+            'and place Coreinfo64.exe in this folder to include it in the inventory.'
+          ) | Set-Content "$pkg\tools\README.txt"
+          Compress-Archive -Path $pkg -DestinationPath SystemTest-Offline.zip -Force
+          Get-Item SystemTest-Offline.zip | Format-Table Name, Length
+
+      - name: Publish release
+        shell: pwsh
+        run: |
+          $ver = (Select-String -Path SystemTest.ps1 -Pattern "ST_Version\s*=\s*'([^']+)'").Matches[0].Groups[1].Value
+          $tag = "v$ver-build$env:GITHUB_RUN_NUMBER"
+          $notes = "Offline package: extract SystemTest-Offline.zip to C:\ and run C:\SystemTest\Start-SystemTest.cmd`n`nOnline: irm https://raw.githubusercontent.com/${{ github.repository }}/main/SystemTest.ps1 | iex"
+          gh release create $tag SystemTest-Offline.zip --title "System Test Toolkit $ver (build $env:GITHUB_RUN_NUMBER)" --notes $notes --latest

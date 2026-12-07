@@ -10,13 +10,49 @@ No installation, no USB drive: run one line in PowerShell and pick an option fro
 
 ## Quick start
 
+Choose the option that fits the server.
+
+### Option 1 – Online (one command)
+
 Open **PowerShell as Administrator** on the server and run:
 
 ```powershell
 irm https://raw.githubusercontent.com/rohittrimukhe/System-Test/main/SystemTest.ps1 | iex
 ```
 
-If the window is not elevated, the script relaunches itself as Administrator.
+The script relaunches itself elevated if needed and downloads DiskSpd, NTttcp and Sysinternals Coreinfo automatically.
+
+### Option 2 – Offline (no internet on the server)
+
+1. Download the offline package (script + all tools):
+   **[SystemTest-Offline.zip](https://github.com/rohittrimukhe/System-Test/releases/latest/download/SystemTest-Offline.zip)**
+   (also listed under [Releases](https://github.com/rohittrimukhe/System-Test/releases))
+2. Copy it to the server and extract it to **`C:\`** – you get **`C:\SystemTest\`**
+3. Double-click **`C:\SystemTest\Start-SystemTest.cmd`** (it asks for Administrator rights), or in an elevated PowerShell:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File C:\SystemTest\SystemTest.ps1
+```
+
+The menu shows **Mode: OFFLINE** and uses the tools from `C:\SystemTest\tools` – nothing is downloaded.
+
+**Offline package contents**
+
+```
+C:\SystemTest\
+├── Start-SystemTest.cmd      double-click launcher (auto-elevates)
+├── SystemTest.ps1            the toolkit
+├── README.md, LICENSE
+└── tools\
+    ├── diskspd.exe           Microsoft DiskSpd (MIT)
+    ├── ntttcp.exe            Microsoft NTttcp (MIT)
+    ├── LICENSE-DiskSpd.txt, LICENSE-NTttcp.txt, VERSIONS.txt
+    └── README.txt
+```
+
+> Sysinternals Coreinfo is not bundled because its license does not allow redistribution. For the offline package, download `Coreinfo64.exe` from [Microsoft Sysinternals](https://learn.microsoft.com/sysinternals/downloads/coreinfo) and drop it into `C:\SystemTest\tools` – it is picked up automatically. Everything else works without it.
+
+The offline package is rebuilt and published automatically on every update to the script.
 
 Then choose **[1] FULL TEST** for the complete automatic run, or any individual test.
 
@@ -66,13 +102,7 @@ Downloaded automatically into `C:\SystemTest\tools` from official sources:
 
 Everything else uses built-in Windows Server PowerShell modules (Storage, NetAdapter, Hyper-V, FailoverClusters, MPIO) and Performance Monitor (`logman`).
 
-**No internet on the server?** Copy `diskspd.exe`, `ntttcp.exe` and `Coreinfo64.exe` into `C:\SystemTest\tools` and save `SystemTest.ps1` locally, then run:
-
-```powershell
-powershell -ExecutionPolicy Bypass -File .\SystemTest.ps1
-```
-
-Inventory, CPU/memory load, redundancy capture, ping monitor and live-migration timing work without the downloaded tools.
+Online mode downloads them on first use; the offline package already contains DiskSpd and NTttcp.
 
 ---
 
@@ -113,12 +143,12 @@ The report lists measured values only; pass/fail is decided by the tester agains
 
 - Windows Server 2016 / 2019 / 2022 / 2025 (Windows 10/11 for inventory, disk and load tests)
 - Windows PowerShell 5.1, run as Administrator
-- Internet access for the one-line start and tool download (or the offline method above)
+- Internet access for Option 1, or the offline package for Option 2
 - Hyper-V and Failover Clustering features for cluster-specific options
 
 ## Safety notes
 
-- Options 1, 4 and 5 generate heavy CPU, memory and disk load. Use them on systems under test, not on production servers carrying live workload.
+- Menu options 1, 4 and 5 generate heavy CPU, memory and disk load. Use them on systems under test, not on production servers carrying live workload.
 - Disk tests write temporary files only (`ST_diskspd` folder) and delete them afterwards; no volumes are formatted or modified.
 - Cluster validation excludes storage tests so that online CSVs are not taken offline.
 - Redundancy tests are physical actions performed by the tester; the script only records state and timing.

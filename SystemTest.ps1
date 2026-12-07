@@ -2,8 +2,10 @@
     System Test Toolkit
     Server / Hyper-V cluster PoC, burn-in and acceptance testing for Windows Server.
 
-    Run (PowerShell as Administrator):
+    Online  (PowerShell as Administrator):
         irm https://raw.githubusercontent.com/rohittrimukhe/System-Test/main/SystemTest.ps1 | iex
+    Offline (extract SystemTest-Offline.zip to C:\ then):
+        C:\SystemTest\Start-SystemTest.cmd
 
     Output: C:\SystemTest\<HOST>_<yyyyMMdd_HHmm>\  (txt / csv / evtx / html + final zip)
     License: MIT
@@ -13,6 +15,13 @@ $Global:ST_Version = '1.0.0'
 $Global:ST_Url     = 'https://raw.githubusercontent.com/rohittrimukhe/System-Test/main/SystemTest.ps1'
 $Global:ST_Root    = 'C:\SystemTest'
 $Global:ST_Tools   = 'C:\SystemTest\tools'
+$Global:ST_Offline = $false
+$Global:ST_ScriptPath = $PSCommandPath
+# Offline package: tools folder sits next to the script
+if ($PSScriptRoot -and (Test-Path (Join-Path $PSScriptRoot 'tools'))) {
+    $Global:ST_Tools   = Join-Path $PSScriptRoot 'tools'
+    $Global:ST_Offline = $true
+}
 
 #region ---------- Basics ----------
 function W([string]$t, [string]$c = 'Gray') { Write-Host $t -ForegroundColor $c }
@@ -74,6 +83,15 @@ function Get-Tools {
     $ProgressPreference = 'SilentlyContinue'
     try { [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12 } catch {}
     New-Item -ItemType Directory -Force -Path $Global:ST_Tools | Out-Null
+    Get-ChildItem $Global:ST_Tools -File -ErrorAction SilentlyContinue | Unblock-File -ErrorAction SilentlyContinue
+
+    if ($Global:ST_Offline) {
+        foreach ($t in 'diskspd.exe', 'ntttcp.exe', 'Coreinfo64.exe') {
+            if (Test-Path (Join-Path $Global:ST_Tools $t)) { W ("   {0,-18} present (offline package)" -f $t) Green }
+            else { W ("   {0,-18} not in tools folder - related test skipped" -f $t) DarkYellow }
+        }
+        return
+    }
 
     # DiskSpd (Microsoft)
     $ds = Join-Path $Global:ST_Tools 'diskspd.exe'
@@ -682,7 +700,7 @@ function Show-Menu {
     W "              SYSTEM TEST TOOLKIT  v$Global:ST_Version" White
     W '      Server  |  Storage  |  Network  |  Hyper-V Cluster  PoC' DarkGray
     W '   ============================================================' DarkCyan
-    W ("   Host: {0}    Output: {1}" -f $env:COMPUTERNAME, $(if ($Global:ST_Dir) { $Global:ST_Dir } else { $Global:ST_Root })) DarkGray
+    W ("   Host: {0}    Mode: {1}    Output: {2}" -f $env:COMPUTERNAME, $(if ($Global:ST_Offline) { 'OFFLINE' } else { 'ONLINE' }), $(if ($Global:ST_Dir) { $Global:ST_Dir } else { $Global:ST_Root })) DarkGray
     W ''
     W '    [1]  FULL TEST  (inventory > validation > disk perf > auto load > report > zip)' Green
     W '    [2]  Inventory & health only'
@@ -701,7 +719,10 @@ function Show-Menu {
 function Start-SystemTest {
     if (-not (Test-Admin)) {
         W "`n   Administrator rights required - relaunching elevated..." Yellow
-        try { Start-Process powershell.exe -Verb RunAs -ArgumentList "-NoProfile -ExecutionPolicy Bypass -NoExit -Command `"irm $Global:ST_Url | iex`"" }
+        try {
+            if ($Global:ST_ScriptPath) { Start-Process powershell.exe -Verb RunAs -ArgumentList "-NoProfile -ExecutionPolicy Bypass -NoExit -File `"$Global:ST_ScriptPath`"" }
+            else { Start-Process powershell.exe -Verb RunAs -ArgumentList "-NoProfile -ExecutionPolicy Bypass -NoExit -Command `"irm $Global:ST_Url | iex`"" }
+        }
         catch { W "   Please open PowerShell as Administrator and run again." Red }
         return
     }
