@@ -1,0 +1,33 @@
+﻿##### 2026-12-07 06:07:00
+
+Counter                                                                               Avg           Min            Max Samples
+-------                                                                               ---           ---            --- -------
+\Hyper-V Hypervisor Logical Processor(_Total)\% Total Run Time                    93.6668         8.601       100.0002      26
+\Hyper-V Hypervisor Root Virtual Processor(_Total)\% Total Run Time               93.6548        8.4906       101.1123      26
+\Processor Information(_Total)\% Processor Time                                   93.4941        7.4391            100      26
+\Processor Information(_Total)\% Processor Performance                           134.7158      134.4566       134.7973      26
+\Processor Information(_Total)\Processor Frequency                                   2300          2300           2300      27
+\Memory\Available MBytes                                                        7064.2593          6181          13759      27
+\Memory\% Committed Bytes In Use                                                  47.9433       14.3444        52.2468      27
+\Memory\Pages/sec                                                               1160.7917             0     17217.5171      26
+\PhysicalDisk(_Total)\Disk Transfers/sec                                       17560.3576     4322.8944     19326.1186      26
+\PhysicalDisk(_Total)\Disk Bytes/sec                                       148656597.5177 35410687.1941 191473871.8212      26
+\PhysicalDisk(0 C:)\Avg. Disk sec/Read                                             0.0016             0         0.0129      26
+\PhysicalDisk(1 D:)\Avg. Disk sec/Read                                             0.0015        0.0012         0.0029      26
+\PhysicalDisk(_Total)\Avg. Disk sec/Read                                           0.0015        0.0012          0.003      26
+\PhysicalDisk(0 C:)\Avg. Disk sec/Write                                             0.002        0.0013         0.0096      26
+\PhysicalDisk(1 D:)\Avg. Disk sec/Write                                            0.0015        0.0012         0.0029      26
+\PhysicalDisk(_Total)\Avg. Disk sec/Write                                          0.0015        0.0012         0.0029      26
+\Network Adapter(Microsoft Hyper-V Network Adapter)\Bytes Total/sec                     0             0              0      26
+\Network Adapter(Microsoft Kernel Debug Network Adapter)\Bytes Total/sec                0             0              0      26
+\Network Adapter(Microsoft Azure Network Adapter)\Bytes Total/sec               5192.6385      106.6296     15233.0366      26
+\Network Adapter(Hyper-V Virtual Switch Extension Adapter)\Bytes Total/sec              0             0              0      26
+\Network Adapter(Microsoft Hyper-V Network Adapter _2)\Bytes Total/sec                  0             0              0      26
+\Network Adapter(Microsoft Hyper-V Network Adapter _3)\Bytes Total/sec          5145.2793      106.6296     15060.6436      26
+\Network Adapter(Hyper-V Virtual Ethernet Adapter)\Bytes Total/sec                      0             0              0      26
+\Network Adapter(Teredo Tunneling Pseudo-Interface)\Bytes Total/sec                     0             0              0      26
+\Network Adapter(Microsoft IP-HTTPS Platform Interface)\Bytes Total/sec                 0             0              0      26
+\Network Adapter(6to4 Adapter)\Bytes Total/sec                                          0             0              0      26
+
+
+

@@ -1,0 +1,13 @@
+﻿##### 2026-12-07 06:04:41
+
+Target  Profile           IOPS  MiB/s AvgLat ms P99 ms
+------  -------           ----  ----- --------- ------
+Local_D 4K_RandRead    19356.7  75.61     3.224 12.664
+Local_D 4K_RandWrite  19371.52  75.67      2.69 4.875 
+Local_D 8K_Rand70R30W 19378.48 151.39     3.249 6.035 
+Local_D 64K_SeqRead    3890.82 243.18    16.443 19.533
+Local_D 64K_SeqWrite   3878.89 242.43    16.492 19.624
+
+
+Threads (random): 2 | Queue depth 32 | Caching disabled (-Sh) | Warm-up 10 s
+

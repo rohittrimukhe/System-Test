@@ -1,0 +1,16 @@
+﻿##### 2026-12-07 06:00:47
+
+
+Name                                    : INTEL(R) XEON(R) PLATINUM 8573C
+SocketDesignation                       : None
+NumberOfCores                           : 2
+NumberOfLogicalProcessors               : 4
+MaxClockSpeed                           : 2300
+L2CacheSize                             : 4096
+L3CacheSize                             : 266240
+VirtualizationFirmwareEnabled           : False
+SecondLevelAddressTranslationExtensions : False
+
+
+
+
