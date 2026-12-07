@@ -1,46 +1,46 @@
-﻿##### 2026-12-07 06:41:11
+﻿##### 2026-12-07 06:51:18
 
 Name            InterfaceDescription                 LinkSpeed MacAddress        Status DriverVersion    DriverDate
 ----            --------------------                 --------- ----------        ------ -------------    ----------
-vEthernet (nat) Hyper-V Virtual Ethernet Adapter     10 Gbps   00-15-5D-B4-2C-4E Up                                
-Ethernet 3      Microsoft Hyper-V Network Adapter #3 100 Gbps  E4-FA-DE-31-04-D4 Up     10.0.26100.33822 2006-06-21
-Ethernet 4      Mellanox ConnectX-5 Virtual Adapter  100 Gbps  E4-FA-DE-31-04-D4 Up     23.4.26054.1     2023-05-03
+Ethernet 4      Microsoft Azure Network Adapter      400 Gbps  60-45-BD-37-90-88 Up     2.0.18.52        2026-08-05
+Ethernet 3      Microsoft Hyper-V Network Adapter #3 200 Gbps  60-45-BD-37-90-88 Up     10.0.26100.33822 2006-06-21
+vEthernet (nat) Hyper-V Virtual Ethernet Adapter     10 Gbps   00-15-5D-ED-91-81 Up                                
 
 
 
 Name       Bus Device Function Slot PcieLinkSpeed PcieLinkWidth
 ----       --- ------ -------- ---- ------------- -------------
-Ethernet 4   0      2        0      Unknown                    
+Ethernet 4   0      0        0      Unknown                    
 
 
 
-Name            InterfaceDescription                 Enabled Operational PFC ETS
-----            --------------------                 ------- ----------- --- ---
-vEthernet (nat) Hyper-V Virtual Ethernet Adapter     False   False       NA  NA 
-Ethernet 3      Microsoft Hyper-V Network Adapter #3 False   False       NA  NA 
-Ethernet 4      Mellanox ConnectX-5 Virtual Adapter  True    False       NA  NA 
+Name            InterfaceDescription                 Enabled Operational PFC   ETS  
+----            --------------------                 ------- ----------- ---   ---  
+Ethernet 4      Microsoft Azure Network Adapter      False   False       False False
+Ethernet 3      Microsoft Hyper-V Network Adapter #3 False   False       NA    NA   
+vEthernet (nat) Hyper-V Virtual Ethernet Adapter     False   False       NA    NA   
 
 
 
 Name            DisplayValue
 ----            ------------
-vEthernet (nat) Disabled    
-Ethernet 3      Disabled    
 Ethernet 4      1514        
+Ethernet 3      Disabled    
+vEthernet (nat) Disabled    
 
 
 
 
 ComputerName                          : runnervmadfh8
 InterfaceAlias                        : vEthernet (nat)
-InterfaceIndex                        : 11
+InterfaceIndex                        : 10
 InterfaceDescription                  : Hyper-V Virtual Ethernet Adapter
 NetCompartment.CompartmentId          : 1
 NetCompartment.CompartmentDescription : Default Compartment
-NetAdapter.LinkLayerAddress           : 00-15-5D-B4-2C-4E
+NetAdapter.LinkLayerAddress           : 00-15-5D-ED-91-81
 NetAdapter.Status                     : Up
-IPv6LinkLocalAddress                  : fe80::ec8e:36a3:ac24:3dc7%11
-IPv4Address                           : 172.29.208.1
+IPv6LinkLocalAddress                  : fe80::1ff5:57bc:d9e8:8ad5%10
+IPv4Address                           : 172.20.208.1
 IPv6DefaultGateway                    : 
 IPv4DefaultGateway                    : 
 NetIPv6Interface.NlMTU                : 1500
@@ -57,14 +57,14 @@ InterfaceIndex                        : 14
 InterfaceDescription                  : Microsoft Hyper-V Network Adapter #3
 NetCompartment.CompartmentId          : 1
 NetCompartment.CompartmentDescription : Default Compartment
-NetAdapter.LinkLayerAddress           : E4-FA-DE-31-04-D4
+NetAdapter.LinkLayerAddress           : 60-45-BD-37-90-88
 NetAdapter.Status                     : Up
 NetProfile.Name                       : Network
 NetProfile.NetworkCategory            : Public
 NetProfile.IPv6Connectivity           : NoTraffic
 NetProfile.IPv4Connectivity           : Internet
-IPv6LinkLocalAddress                  : fe80::d944:d145:4bd0:3990%14
-IPv4Address                           : 10.1.0.177
+IPv6LinkLocalAddress                  : fe80::664:aa38:881c:6132%14
+IPv4Address                           : 10.1.0.17
 IPv6DefaultGateway                    : 
 IPv4DefaultGateway                    : 10.1.0.1
 NetIPv6Interface.NlMTU                : 1500
@@ -76,49 +76,49 @@ DNSServer                             : 168.63.129.16
 
 
 
-##### 2026-12-07 06:41:44
+##### 2026-12-07 06:51:48
 
 Name            InterfaceDescription                 LinkSpeed MacAddress        Status DriverVersion    DriverDate
 ----            --------------------                 --------- ----------        ------ -------------    ----------
-vEthernet (nat) Hyper-V Virtual Ethernet Adapter     10 Gbps   00-15-5D-B4-2C-4E Up                                
-Ethernet 3      Microsoft Hyper-V Network Adapter #3 100 Gbps  E4-FA-DE-31-04-D4 Up     10.0.26100.33822 2006-06-21
-Ethernet 4      Mellanox ConnectX-5 Virtual Adapter  100 Gbps  E4-FA-DE-31-04-D4 Up     23.4.26054.1     2023-05-03
+Ethernet 4      Microsoft Azure Network Adapter      400 Gbps  60-45-BD-37-90-88 Up     2.0.18.52        2026-08-05
+Ethernet 3      Microsoft Hyper-V Network Adapter #3 200 Gbps  60-45-BD-37-90-88 Up     10.0.26100.33822 2006-06-21
+vEthernet (nat) Hyper-V Virtual Ethernet Adapter     10 Gbps   00-15-5D-ED-91-81 Up                                
 
 
 
 Name       Bus Device Function Slot PcieLinkSpeed PcieLinkWidth
 ----       --- ------ -------- ---- ------------- -------------
-Ethernet 4   0      2        0      Unknown                    
+Ethernet 4   0      0        0      Unknown                    
 
 
 
-Name            InterfaceDescription                 Enabled Operational PFC ETS
-----            --------------------                 ------- ----------- --- ---
-vEthernet (nat) Hyper-V Virtual Ethernet Adapter     False   False       NA  NA 
-Ethernet 3      Microsoft Hyper-V Network Adapter #3 False   False       NA  NA 
-Ethernet 4      Mellanox ConnectX-5 Virtual Adapter  True    False       NA  NA 
+Name            InterfaceDescription                 Enabled Operational PFC   ETS  
+----            --------------------                 ------- ----------- ---   ---  
+Ethernet 4      Microsoft Azure Network Adapter      False   False       False False
+Ethernet 3      Microsoft Hyper-V Network Adapter #3 False   False       NA    NA   
+vEthernet (nat) Hyper-V Virtual Ethernet Adapter     False   False       NA    NA   
 
 
 
 Name            DisplayValue
 ----            ------------
-vEthernet (nat) Disabled    
-Ethernet 3      Disabled    
 Ethernet 4      1514        
+Ethernet 3      Disabled    
+vEthernet (nat) Disabled    
 
 
 
 
 ComputerName                          : runnervmadfh8
 InterfaceAlias                        : vEthernet (nat)
-InterfaceIndex                        : 11
+InterfaceIndex                        : 10
 InterfaceDescription                  : Hyper-V Virtual Ethernet Adapter
 NetCompartment.CompartmentId          : 1
 NetCompartment.CompartmentDescription : Default Compartment
-NetAdapter.LinkLayerAddress           : 00-15-5D-B4-2C-4E
+NetAdapter.LinkLayerAddress           : 00-15-5D-ED-91-81
 NetAdapter.Status                     : Up
-IPv6LinkLocalAddress                  : fe80::ec8e:36a3:ac24:3dc7%11
-IPv4Address                           : 172.29.208.1
+IPv6LinkLocalAddress                  : fe80::1ff5:57bc:d9e8:8ad5%10
+IPv4Address                           : 172.20.208.1
 IPv6DefaultGateway                    : 
 IPv4DefaultGateway                    : 
 NetIPv6Interface.NlMTU                : 1500
@@ -135,14 +135,14 @@ InterfaceIndex                        : 14
 InterfaceDescription                  : Microsoft Hyper-V Network Adapter #3
 NetCompartment.CompartmentId          : 1
 NetCompartment.CompartmentDescription : Default Compartment
-NetAdapter.LinkLayerAddress           : E4-FA-DE-31-04-D4
+NetAdapter.LinkLayerAddress           : 60-45-BD-37-90-88
 NetAdapter.Status                     : Up
 NetProfile.Name                       : Network
 NetProfile.NetworkCategory            : Public
 NetProfile.IPv6Connectivity           : NoTraffic
 NetProfile.IPv4Connectivity           : Internet
-IPv6LinkLocalAddress                  : fe80::d944:d145:4bd0:3990%14
-IPv4Address                           : 10.1.0.177
+IPv6LinkLocalAddress                  : fe80::664:aa38:881c:6132%14
+IPv4Address                           : 10.1.0.17
 IPv6DefaultGateway                    : 
 IPv4DefaultGateway                    : 10.1.0.1
 NetIPv6Interface.NlMTU                : 1500

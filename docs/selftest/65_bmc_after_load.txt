@@ -1,4 +1,4 @@
-﻿##### 2026-12-07 06:46:21
+﻿##### 2026-12-07 06:56:13
 BMC: http://127.0.0.1:8000  MockBMC Redfish simulator (self test)
 --- System
 
@@ -36,21 +36,21 @@ PSU2 SIM-1600W PSUB2        1.0                           1600              231 
 
 Name       ReadingCelsius UpperThresholdCritical Health
 ----       -------------- ---------------------- ------
-Inlet Temp             24                     42 OK    
-CPU1 Temp              69                     95 OK    
-CPU2 Temp              66                     95 OK    
+Inlet Temp             22                     42 OK    
+CPU1 Temp              68                     95 OK    
+CPU2 Temp              56                     95 OK    
 
 
 --- Fans
 
 Name Reading ReadingUnits State   Health
 ---- ------- ------------ -----   ------
-Fan1    7872 RPM          Enabled OK    
-Fan2    7346 RPM          Enabled OK    
-Fan3    7957 RPM          Enabled OK    
-Fan4    7655 RPM          Enabled OK    
-Fan5    9249 RPM          Enabled OK    
-Fan6    7284 RPM          Enabled OK    
+Fan1    7394 RPM          Enabled OK    
+Fan2    8448 RPM          Enabled OK    
+Fan3    9087 RPM          Enabled OK    
+Fan4    7495 RPM          Enabled OK    
+Fan5    8393 RPM          Enabled OK    
+Fan6    7060 RPM          Enabled OK    
 
 
 --- Hardware event log: 3 entries (1 warning/critical) - newest 200

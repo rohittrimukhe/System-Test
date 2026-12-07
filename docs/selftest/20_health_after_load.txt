@@ -1,21 +1,21 @@
-﻿##### 2026-12-07 06:46:21
---- WHEA hardware errors since 12/07/2026 06:44:02
---- System critical/errors since 12/07/2026 06:44:02
+﻿##### 2026-12-07 06:56:13
+--- WHEA hardware errors since 12/07/2026 06:54:00
+--- System critical/errors since 12/07/2026 06:54:00
 --- Physical disk health
 
-FriendlyName      SerialNumber HealthStatus OperationalStatus
-------------      ------------ ------------ -----------------
-Msft Virtual Disk              Healthy      OK               
-Msft Virtual Disk              Healthy      OK               
+FriendlyName                  SerialNumber                             HealthStatus OperationalStatus
+------------                  ------------                             ------------ -----------------
+Microsoft NVMe Direct Disk v2 E881_1DD2_ED57_4251_A95A_D4EC_A1A6_5588. Healthy      OK               
+Virtual_Disk NVME Premium     B6B9_0E38_9160_4FFB_8F7D_3279_66CA_8F01. Healthy      OK               
 
 
 --- NIC status
 
 Name            Status LinkSpeed
 ----            ------ ---------
+Ethernet 4      Up     400 Gbps 
+Ethernet 3      Up     200 Gbps 
 vEthernet (nat) Up     10 Gbps  
-Ethernet 3      Up     100 Gbps 
-Ethernet 4      Up     100 Gbps 
 
 
 

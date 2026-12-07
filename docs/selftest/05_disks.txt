@@ -1,48 +1,48 @@
-﻿##### 2026-12-07 06:41:08
+﻿##### 2026-12-07 06:51:16
 
-DeviceId FriendlyName      SerialNumber MediaType   BusType SizeTB FirmwareVersion HealthStatus OperationalStatus
--------- ------------      ------------ ---------   ------- ------ --------------- ------------ -----------------
-1        Msft Virtual Disk              Unspecified SAS       0.15 1.0             Healthy      OK               
-0        Msft Virtual Disk              Unspecified SAS       0.15 1.0             Healthy      OK               
-
-
-
-Number FriendlyName      BusType PartitionStyle OperationalStatus SizeGB
------- ------------      ------- -------------- ----------------- ------
-     0 Msft Virtual Disk SAS     GPT            Online               150
-     1 Msft Virtual Disk SAS     MBR            Online               150
+DeviceId FriendlyName                  SerialNumber                             MediaType BusType SizeTB FirmwareVersion HealthStatus OperationalStatus
+-------- ------------                  ------------                             --------- ------- ------ --------------- ------------ -----------------
+1        Microsoft NVMe Direct Disk v2 E881_1DD2_ED57_4251_A95A_D4EC_A1A6_5588. SSD       NVMe      0.21 NVMDV002        Healthy      OK               
+0        Virtual_Disk NVME Premium     B6B9_0E38_9160_4FFB_8F7D_3279_66CA_8F01. SSD       NVMe      0.15 v1.00000        Healthy      OK               
 
 
 
-DriveLetter FileSystemLabel   FileSystem HealthStatus SizeGB FreeGB
------------ ---------------   ---------- ------------ ------ ------
-          D Temporary Storage NTFS       Healthy         150    147
-          C Windows           NTFS       Healthy         150     30
-                              FAT32      Healthy           0      0
+Number FriendlyName                  BusType PartitionStyle OperationalStatus SizeGB
+------ ------------                  ------- -------------- ----------------- ------
+     1 Microsoft NVMe Direct Disk v2 NVMe    GPT            Online               220
+     0 Virtual_Disk NVME Premium     NVMe    GPT            Online               150
 
 
 
-##### 2026-12-07 06:41:41
-
-DeviceId FriendlyName      SerialNumber MediaType   BusType SizeTB FirmwareVersion HealthStatus OperationalStatus
--------- ------------      ------------ ---------   ------- ------ --------------- ------------ -----------------
-1        Msft Virtual Disk              Unspecified SAS       0.15 1.0             Healthy      OK               
-0        Msft Virtual Disk              Unspecified SAS       0.15 1.0             Healthy      OK               
-
-
-
-Number FriendlyName      BusType PartitionStyle OperationalStatus SizeGB
------- ------------      ------- -------------- ----------------- ------
-     0 Msft Virtual Disk SAS     GPT            Online               150
-     1 Msft Virtual Disk SAS     MBR            Online               150
+DriveLetter FileSystemLabel FileSystem HealthStatus SizeGB FreeGB
+----------- --------------- ---------- ------------ ------ ------
+          D Temp            NTFS       Healthy         220    220
+          C Windows         NTFS       Healthy         150     27
+                            FAT32      Healthy           0      0
 
 
 
-DriveLetter FileSystemLabel   FileSystem HealthStatus SizeGB FreeGB
------------ ---------------   ---------- ------------ ------ ------
-          D Temporary Storage NTFS       Healthy         150    147
-          C Windows           NTFS       Healthy         150     30
-                              FAT32      Healthy           0      0
+##### 2026-12-07 06:51:46
+
+DeviceId FriendlyName                  SerialNumber                             MediaType BusType SizeTB FirmwareVersion HealthStatus OperationalStatus
+-------- ------------                  ------------                             --------- ------- ------ --------------- ------------ -----------------
+1        Microsoft NVMe Direct Disk v2 E881_1DD2_ED57_4251_A95A_D4EC_A1A6_5588. SSD       NVMe      0.21 NVMDV002        Healthy      OK               
+0        Virtual_Disk NVME Premium     B6B9_0E38_9160_4FFB_8F7D_3279_66CA_8F01. SSD       NVMe      0.15 v1.00000        Healthy      OK               
+
+
+
+Number FriendlyName                  BusType PartitionStyle OperationalStatus SizeGB
+------ ------------                  ------- -------------- ----------------- ------
+     1 Microsoft NVMe Direct Disk v2 NVMe    GPT            Online               220
+     0 Virtual_Disk NVME Premium     NVMe    GPT            Online               150
+
+
+
+DriveLetter FileSystemLabel FileSystem HealthStatus SizeGB FreeGB
+----------- --------------- ---------- ------------ ------ ------
+          D Temp            NTFS       Healthy         220    220
+          C Windows         NTFS       Healthy         150     27
+                            FAT32      Healthy           0      0
 
 
 

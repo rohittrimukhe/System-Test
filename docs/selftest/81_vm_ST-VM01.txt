@@ -1,1 +1,51 @@
-﻿ERROR: The term 'Get-ClusterGroup' is not recognized as the name of a cmdlet, function, script file, or operable program. Check the spelling of the name, or if a path was included, verify that the path is correct and try again.
+﻿##### 2026-12-07 06:51:30
+==== ST-VM01  (owner runnervmadfh8)
+
+
+Name                  : ST-VM01
+State                 : Running
+Generation            : 2
+Version               : 12.0
+ProcessorCount        : 2
+MemoryStartup         : 1073741824
+MemoryAssigned        : 1073741824
+DynamicMemoryEnabled  : False
+Uptime                : 00:00:00.0600000
+Status                : Operating normally
+Path                  : D:\ST-TestVMs\ST-VM01
+ConfigurationLocation : D:\ST-TestVMs\ST-VM01
+AutomaticStartAction  : StartIfRunning
+AutomaticStopAction   : Save
+
+
+
+--- Network adapters
+
+Name            SwitchName MacAddress   IPAddresses Status
+----            ---------- ----------   ----------- ------
+Network Adapter nat        000000000000 {}          {Ok}  
+
+
+--- VLAN
+
+VMName  VMNetworkAdapterName Mode     VlanList
+------  -------------------- ----     --------
+ST-VM01 Network Adapter      Untagged         
+
+
+--- Disks
+--- Integration services
+
+Name                    Enabled PrimaryStatusDescription
+----                    ------- ------------------------
+Guest Service Interface   False OK                      
+Heartbeat                  True No Contact              
+Key-Value Pair Exchange    True No Contact              
+Shutdown                   True No Contact              
+Time Synchronization       True No Contact              
+VSS                        True No Contact              
+
+
+--- Checkpoints
+--- Not clustered (no Failover Clustering module on this host)
+

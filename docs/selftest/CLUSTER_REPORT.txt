@@ -1,12 +1,12 @@
 ﻿====================================================================================================
-  CLUSTER CONSOLIDATED REPORT      Generated 12/07/2026 06:41:26 on runnervmadfh8   v1.2.0
+  CLUSTER CONSOLIDATED REPORT      Generated 12/07/2026 06:51:32 on runnervmadfh8   v1.2.0
 ====================================================================================================
 
 [ NODES ]
-  Node          Model                                 Serial                           BIOS                      CPU                                              Cores MemGB DIMMs Disks
-  ----          -----                                 ------                           ----                      ---                                              ----- ----- ----- -----
-  runnervmadfh8 Microsoft Corporation Virtual Machine 0000-0000-9794-1791-3759-3837-12 Hyper-V UEFI Release v4.1 Intel(R) Xeon(R) Platinum 8370C CPU @ 2.80GHz x1     2    16     2     2
-  runnervmadfh8 Microsoft Corporation Virtual Machine 0000-0000-9794-1791-3759-3837-12 Hyper-V UEFI Release v4.1 Intel(R) Xeon(R) Platinum 8370C CPU @ 2.80GHz x1     2    16     2     2
+  Node          Model                                 Serial                           BIOS                      CPU                         Cores MemGB DIMMs Disks
+  ----          -----                                 ------                           ----                      ---                         ----- ----- ----- -----
+  runnervmadfh8 Microsoft Corporation Virtual Machine 0000-0009-0858-5945-9241-4939-52 Hyper-V UEFI Release v4.1 Intel(R) Xeon(R) 6973P-C x1     2    16     2     2
+  runnervmadfh8 Microsoft Corporation Virtual Machine 0000-0009-0858-5945-9241-4939-52 Hyper-V UEFI Release v4.1 Intel(R) Xeon(R) 6973P-C x1     2    16     2     2
 
   Node          OS                                                   NICsUp NICs FCOnline FCPorts MPIODisks SinglePath DevicesNotOK WHEA24h SecureBoot PowerPlan
   ----          --                                                   ------ ---- -------- ------- --------- ---------- ------------ ------- ---------- ---------
@@ -19,7 +19,7 @@
 [ GUIDED TEST: NIC_LINKS ]
   Step                      Detection Seconds State after
   ----                      --------- ------- -----------
-  REMOVE network cable 1    Auto          9.5 adapters up 2/3   not up: vEthernet (nat)
+  REMOVE network cable 1    Auto          8.8 adapters up 2/3   not up: vEthernet (nat)
   RECONNECT network cable 1 Auto         10.3 adapters up 3/3
 
-  Per-node detailed inventories: C:\SystemTest\runnervmadfh8_20261207_0638\nodes\<node>\
+  Per-node detailed inventories: C:\SystemTest\runnervmadfh8_20261207_0649\nodes\<node>\

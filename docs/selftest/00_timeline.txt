@@ -1,10 +1,10 @@
-﻿System Test Toolkit v1.2.0  |  Host: runnervmadfh8  |  Started: 12/07/2026 06:41:32
-2026-12-07 06:41:32  BMC connected http://127.0.0.1:8000
-2026-12-07 06:41:34  Inventory START
-2026-12-07 06:41:51  Inventory END
-2026-12-07 06:41:51  DiskPerf START
-2026-12-07 06:44:02  DiskPerf END
-2026-12-07 06:44:02  LOAD START cpu=4 mem=7GB dur=2min
-2026-12-07 06:44:05  Perf collector START (load)
-2026-12-07 06:46:18  Perf collector STOP
-2026-12-07 06:46:21  LOAD END
+﻿System Test Toolkit v1.2.0  |  Host: runnervmadfh8  |  Started: 12/07/2026 06:51:37
+2026-12-07 06:51:37  BMC connected http://127.0.0.1:8000
+2026-12-07 06:51:39  Inventory START
+2026-12-07 06:51:54  Inventory END
+2026-12-07 06:51:54  DiskPerf START
+2026-12-07 06:54:00  DiskPerf END
+2026-12-07 06:54:00  LOAD START cpu=4 mem=7GB dur=2min
+2026-12-07 06:54:03  Perf collector START (load)
+2026-12-07 06:56:11  Perf collector STOP
+2026-12-07 06:56:13  LOAD END
