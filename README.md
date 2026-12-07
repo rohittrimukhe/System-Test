@@ -42,7 +42,15 @@ Captured from a real run on Windows Server 2025 Datacenter (sample outputs in [`
 
 ![Redundancy helper](docs/samples/06_redundancy_helper.png)
 
-Sample files: [REPORT_sample.txt](docs/samples/REPORT_sample.txt) · [DiskSpd summary](docs/samples/30_diskspd_SUMMARY.txt) · [Perf counter summary](docs/samples/perf_summary_perf_load_000001.txt) · [Full output zip](docs/samples/sample_output.zip)
+**BMC / Redfish snapshot** (self-test against a simulated Redfish BMC – a real server shows its own iLO / iDRAC / BMC data)
+
+![BMC Redfish](docs/samples/07_redfish_bmc.png)
+
+**Test VMs created automatically** (disk-less, no ISO needed)
+
+![Test VMs](docs/samples/08_test_vms.png)
+
+Sample files: [REPORT_sample.txt](docs/samples/REPORT_sample.txt) · [BMC snapshot](docs/samples/65_bmc_idle.txt) · [Storage paths](docs/samples/35_storage_paths.txt) · [DiskSpd summary](docs/samples/30_diskspd_SUMMARY.txt) · [Perf counter summary](docs/samples/perf_summary_perf_load_000001.txt) · [Full output zip](docs/samples/sample_output.zip)
 
 ---
 
@@ -106,7 +114,7 @@ Then choose **[1] FULL TEST** for the complete automatic run, or any individual 
 
 | Option | What it does |
 |---|---|
-| **1 – FULL TEST** | Downloads tools → full inventory & health → cluster validation (non-disruptive) → disk performance on local and CSV volumes → optional network test → auto-sized combined load with performance counters → final health check → report → zip |
+| **1 – FULL TEST** | Downloads tools → full inventory & health → cluster validation (non-disruptive) → storage paths → BMC snapshot → disk performance on local and CSV volumes → optional network test → auto-sized combined load with performance counters and BMC power/temperature sampling → BMC snapshot after load → final health check → report → zip |
 | 2 – Inventory & health | BIOS/BMC board, CPU (incl. Sysinternals Coreinfo), memory DIMMs, physical disks + reliability counters, NICs + PCIe slots, FC HBA WWPNs, MPIO, drivers, problem devices, OS features/updates, Secure Boot / TPM / VBS, power plan, Hyper-V and cluster configuration, WHEA & system errors |
 | 3 – Network throughput | Microsoft NTttcp sender/receiver, 1 and 16 streams, between two nodes |
 | 4 – Disk performance | Microsoft DiskSpd: 4K random read, 4K random write, 8K random 70/30, 64K sequential read, 64K sequential write – on the largest local data volume and every Cluster Shared Volume |
@@ -115,6 +123,10 @@ Then choose **[1] FULL TEST** for the complete automatic run, or any individual 
 | 7 – Redundancy helper | Guided start/stop capture for PSU, internal disk, FC path/card, NIC/card, switch port, node drain/power-off/isolation, quorum witness and BMC reset tests. Saves cluster, CSV, MPIO, NIC, disk state and all events between start and stop |
 | 8 – Live migration timing | Live-migrates each clustered VM to the other node and back and times it; optional full node drain + failback timing |
 | 9 – Cluster validation | `Test-Cluster` with storage tests excluded (safe on a running cluster) |
+| **A – Test VMs** | Creates disk-less Generation 2 VMs with static memory on a CSV, spread across nodes and added to the cluster – no ISO, VHD or OS needed (works offline). They run at the firmware screen, which is enough for live-migration and failover tests. Removes them again when done |
+| **F – Failover timing monitor** | Run on the node that stays up. Polls the cluster every second, records node Down/Up and every VM's offline/online moment and new owner. Press SPACE at the instant you pull power to also get outage measured from the physical action. Ends automatically when all VMs are back |
+| **B – BMC / Redfish** | Connects to iLO / iDRAC / XClarity / IPMI BMC over Redfish. Captures system and BMC firmware, PSU status / capacity / input voltage, temperatures, fans, power consumption and the hardware event log (SEL). Live sensor watch every 10 s. Power and temperature are sampled automatically during the combined load |
+| **S – Storage paths** | FC HBA ports (WWPN, speed, state, fabric), MPIO disks with path count per LUN (single-path LUNs flagged), CSV owner / state / redirected access per node, and optional CSV ownership move timing between nodes |
 | R / Z / T | Write report now / collect logs (cluster log, evtx) and zip / download tools only |
 
 ---
@@ -164,7 +176,11 @@ Everything is written to `C:\SystemTest\<HOST>_<yyyyMMdd_HHmm>\` and zipped at t
 | `30_diskspd_*.txt` | Raw DiskSpd output per target/profile + `30_diskspd_SUMMARY.txt` |
 | `40_ntttcp_*.txt` | Network throughput results |
 | `50_load_*` + `perf_load*.csv` + `perf_summary_*.txt` | Load worker, disk-under-load results, live CSV, full counter log and avg/min/max summary |
+| `35_storage_paths.txt` / `36_csv_move.txt` | FC ports, MPIO path count per LUN, CSV state, CSV move timings |
+| `55_test_vms.txt` | Test VMs created |
 | `60_RED_*.txt` | State and events captured for each redundancy test |
+| `62_failover_*.txt` / `.csv` | Failover timeline: node state changes, per-VM offline/online time, outage seconds |
+| `65_bmc_*.txt` + `65_bmc_raw_*\` / `50_load_bmc.csv` / `66_bmc_watch_*.csv` | BMC snapshots (readable + raw Redfish JSON), power/temperature during load, live sensor watch |
 | `70_ping_*.csv` / `70_ping_SUMMARY.txt` | Ping log and outage summary |
 | `80_livemigration.txt` | Migration timings |
 | `90_*` / `91_*.evtx` | Cluster log and exported event logs |
@@ -174,10 +190,13 @@ Everything is written to `C:\SystemTest\<HOST>_<yyyyMMdd_HHmm>\` and zipped at t
 ## Recommended PoC flow (2-node Hyper-V cluster)
 
 1. Run **[1] FULL TEST** on each node (one node at a time if both share the same CSV, to keep storage results clean).
-2. Start **[6] Ping monitor** from a laptop or the other node against the test VMs.
-3. Use **[7] Redundancy helper** for each physical test: power supplies, internal disks, FC cables/cards, NIC cables/cards, switch ports, node drain, node hard power-off, network isolation, quorum witness.
-4. Run **[8] Live migration timing**, ideally while **[5] Combined load** runs inside the VMs.
-5. Finish with **[Z] Collect logs & zip** on each node and copy the zip.
+2. Use **[S] Storage paths** to confirm every LUN has 2+ paths, and **[B] BMC** for a hardware baseline.
+3. If no VMs exist, create them with **[A] Test VMs**.
+4. Start **[6] Ping monitor** from a laptop or the other node against real VMs (test VMs do not answer ping).
+5. For node power-off / isolation tests, run **[F] Failover timing monitor** on the surviving node and press SPACE when you pull power.
+6. Use **[7] Redundancy helper** for each component test: power supplies, internal disks, FC cables/cards, NIC cables/cards, switch ports, node drain, node hard power-off, network isolation, quorum witness.
+7. Run **[8] Live migration timing**, ideally while **[5] Combined load** runs inside the VMs.
+8. Remove test VMs (**[A]**), then **[Z] Collect logs & zip** on each node and copy the zip.
 
 The report lists measured values only; pass/fail is decided by the tester against the agreed acceptance criteria.
 
@@ -196,6 +215,8 @@ The report lists measured values only; pass/fail is decided by the tester agains
 - Disk tests write temporary files only (`ST_diskspd` folder) and delete them afterwards; no volumes are formatted or modified.
 - Cluster validation excludes storage tests so that online CSVs are not taken offline.
 - Redundancy tests are physical actions performed by the tester; the script only records state and timing.
+- BMC credentials are asked at runtime, kept in memory only and never written to disk. Certificate checks are relaxed only for BMC calls (BMCs use self-signed certificates).
+- Test VMs are named `ST-VM01…` and are removed only through option A.
 
 ---
 
