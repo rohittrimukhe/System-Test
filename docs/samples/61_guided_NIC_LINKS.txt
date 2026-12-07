@@ -1,0 +1,10 @@
+﻿##### 2026-12-07 06:49:30
+Baseline: adapters up 3/3
+
+Time     Step                      Detection Seconds State after                               Cluster / VMs
+----     ----                      --------- ------- -----------                               -------------
+06:49:19 REMOVE network cable 1    Auto          8.8 adapters up 2/3   not up: vEthernet (nat)              
+06:49:30 RECONNECT network cable 1 Auto         10.3 adapters up 3/3                                        
+
+
+
